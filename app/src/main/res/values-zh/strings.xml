@@ -671,4 +671,20 @@
     <string name="input_redeem_script_hint">赎回脚本（hex，可选）</string>
     <string name="invalid_redeem_script">无效的赎回脚本</string>
     <string name="multisig_not_found_for_cltv_output">未在本地找到多签 %1$s，无法创建带锁定的多签输出。</string>
+
+    <!-- QR codes item by item -->
+    <string name="qr_backup_header">备份头</string>
+    <string name="qr_password_hint">密码提示</string>
+    <string name="qr_no_title">（无标题）</string>
+    <string name="qr_density_easy">易扫\n%1$dB</string>
+    <string name="qr_density_standard">标准\n%1$dB</string>
+    <string name="qr_density_dense">紧凑\n%1$dB</string>
+    <string name="qr_items_summary">%1$d 项，共 %2$d 个二维码。每项从新的二维码开始，丢失一个码只影响该项。</string>
+    <string name="qr_unencrypted_split_warning">未加密，且有的项跨多个码：若丢了中间的码，该项会被截断导入而不报错。请保留所有码，或选“紧凑”。</string>
+    <string name="qr_item_line">第 %1$d / %2$d 项 · %3$s</string>
+    <string name="qr_part_line">本项第 %1$d / %2$d 部分——请按顺序扫完全部部分。</string>
+    <string name="qr_code_line">第 %1$d / %2$d 个码</string>
+    <string name="qr_scan_progress">已读取 %1$d / %2$d 项</string>
+    <string name="qr_scan_partial">最后一项还缺下一部分。</string>
+    <string name="import_shortfall">已导入 %1$d / %2$d 项——其余缺失或无法读取。请扫描它们的二维码后再次导入。</string>
 </resources>

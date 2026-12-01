@@ -698,4 +698,20 @@
     <string name="input_redeem_script_hint">Redeem script (hex, optional)</string>
     <string name="invalid_redeem_script">Invalid redeem script</string>
     <string name="multisig_not_found_for_cltv_output">Multisig %1$s is not saved locally; can\'t create a time-locked multisig output.</string>
+
+    <!-- QR codes item by item -->
+    <string name="qr_backup_header">Backup header</string>
+    <string name="qr_password_hint">Password hint</string>
+    <string name="qr_no_title">(no title)</string>
+    <string name="qr_density_easy">Easy\n%1$d B</string>
+    <string name="qr_density_standard">Standard\n%1$d B</string>
+    <string name="qr_density_dense">Dense\n%1$d B</string>
+    <string name="qr_items_summary">%1$d items in %2$d codes. Each item starts on its own code, so a lost code loses only that item.</string>
+    <string name="qr_unencrypted_split_warning">Not encrypted, and some items span several codes: if a middle code is lost, that item imports cut short without warning. Keep every code, or pick Dense.</string>
+    <string name="qr_item_line">Item %1$d of %2$d · %3$s</string>
+    <string name="qr_part_line">Part %1$d of %2$d of this item — scan all its parts, in order.</string>
+    <string name="qr_code_line">Code %1$d of %2$d</string>
+    <string name="qr_scan_progress">%1$d of %2$d items read</string>
+    <string name="qr_scan_partial">The last item needs its next part.</string>
+    <string name="import_shortfall">Imported %1$d of %2$d items — the rest were missing or unreadable. Scan their codes and import again.</string>
 </resources>

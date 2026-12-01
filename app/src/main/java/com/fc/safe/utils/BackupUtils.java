@@ -1,7 +1,5 @@
 package com.fc.safe.utils;
 
-import static com.fc.fc_ajdk.utils.JsonUtils.readOneJsonFromInputStream;
-
 import com.fc.fc_ajdk.core.crypto.CryptoDataByte;
 import com.fc.fc_ajdk.data.fcData.KeyInfo;
 import com.fc.fc_ajdk.data.feipData.Secret;
@@ -76,12 +74,23 @@ public class BackupUtils {
 //        }
 //    }
 
+    /**
+     * The backup's objects, sorted. A damaged object (a lost QR code) is
+     * skipped rather than swallowing the ones after it: see {@link BackupJson}.
+     */
     public static <T> List<Object> readBackup(InputStream is, Class<T> tClass) {
         List<Object> objectList = new ArrayList<>();
-        while(true) {
-            byte[] jsonBytes = readOneJsonFromInputStream(is);
-            if (jsonBytes == null) return objectList;
-            String json = new String(jsonBytes, StandardCharsets.UTF_8);
+        String text;
+        try {
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int n;
+            while ((n = is.read(chunk)) > 0) buf.write(chunk, 0, n);
+            text = buf.toString(StandardCharsets.UTF_8.name());
+        } catch (java.io.IOException e) {
+            throw new RuntimeException(e);
+        }
+        for (String json : BackupJson.splitJsonObjects(text)) {
 
             try {
                 CryptoDataByte cryptoDataByte = CryptoDataByte.fromJson(json);
@@ -129,5 +138,6 @@ public class BackupUtils {
                 }
             }catch (Exception ignore){}
         }
+        return objectList;
     }
 }

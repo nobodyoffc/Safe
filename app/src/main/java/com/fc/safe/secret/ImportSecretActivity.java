@@ -9,6 +9,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
+import android.widget.TextView;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 
@@ -23,6 +25,8 @@ import com.fc.safe.home.BaseCryptoActivity;
 import com.fc.safe.db.SecretManager;
 import com.fc.safe.utils.FileUtils;
 import com.fc.safe.utils.ToastUtils;
+import com.fc.safe.utils.BackupJson;
+import com.fc.safe.utils.BackupImportNotes;
 import com.google.android.material.textfield.TextInputEditText;
 
 import java.io.File;
@@ -37,6 +41,9 @@ public class ImportSecretActivity extends BaseCryptoActivity {
     private LinearLayout secretJsonInputContainer;
     private LinearLayout secretButtonContainer;
     private TextInputEditText secretJsonInput;
+    private TextView scanProgress;
+    /** The typed or scanned text of the import under way, for the shortfall check; null for a file. */
+    private String importedText;
     private Button secretClearButton;
     private Button secretImportButton;
     private String type;
@@ -82,6 +89,7 @@ public class ImportSecretActivity extends BaseCryptoActivity {
         fcEntityImporter = new FcEntityImporter<>(this, Secret.class, new FcEntityImporter.OnImportListener<Secret>() {
             @Override
             public void onImportSuccess(List<Secret> result) {
+                BackupImportNotes.warnShortfall(ImportSecretActivity.this, importedText, result == null ? 0 : result.size());
                 SecretManager.saveAndFinish(ImportSecretActivity.this, result);
             }
 
@@ -104,6 +112,16 @@ public class ImportSecretActivity extends BaseCryptoActivity {
 
         secretJsonInput = secretJsonInputContainer.findViewById(R.id.secretJsonInput).findViewById(R.id.textInput);
         secretJsonInput.setHint(R.string.input_the_secret_json);
+        scanProgress = findViewById(R.id.secretScanProgress);
+        secretJsonInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                String line = isFileMode ? null : BackupImportNotes.progressLine(ImportSecretActivity.this, s.toString());
+                scanProgress.setText(line);
+                scanProgress.setVisibility(line == null ? View.GONE : View.VISIBLE);
+            }
+        });
 
         secretClearButton = findViewById(R.id.secretClearButton);
         secretImportButton = findViewById(R.id.secretImportButton);
@@ -173,6 +191,7 @@ public class ImportSecretActivity extends BaseCryptoActivity {
                 return;
             }
             String jsonText = secretJsonInput.getText() != null ? secretJsonInput.getText().toString() : "";
+            importedText = file != null ? null : jsonText;
             // Every password cipher in a backup costs one Argon2id run, so import off the UI thread.
             WaitingTask.run(this, getString(R.string.please_wait), () -> {
                 if (file != null) {
@@ -212,7 +231,9 @@ public class ImportSecretActivity extends BaseCryptoActivity {
     @Override
     protected void handleQrScanResult(int requestCode, String qrContent) {
         if (requestCode == QR_SCAN_JSON_REQUEST_CODE) {
-            secretJsonInput.setText(qrContent);
+            // A backup's codes may come in several goes: add to one already begun.
+            String current = secretJsonInput.getText() == null || isFileMode ? "" : secretJsonInput.getText().toString();
+            secretJsonInput.setText(BackupJson.appendScanned(current, qrContent));
             secretJsonInput.setEnabled(true);
             isFileMode=false;
         }

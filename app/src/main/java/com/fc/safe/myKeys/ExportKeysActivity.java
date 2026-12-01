@@ -25,6 +25,7 @@ import com.fc.safe.models.BackupHeader;
 import com.fc.safe.models.BackupKey;
 import com.fc.safe.ui.RandomPasswordDialog;
 import com.fc.safe.ui.SingleInputActivity;
+import com.fc.safe.utils.BackupQrDialog;
 import com.fc.safe.utils.QRCodeGenerator;
 import com.fc.safe.utils.ToastUtils;
 import com.google.android.material.textfield.TextInputEditText;
@@ -46,7 +47,9 @@ public class ExportKeysActivity extends BaseCryptoActivity {
     private View resultView;
     private TextInputEditText resultTextBox;
     private final List<String> jsonList = new ArrayList<>();
-    List<List<Bitmap>> bitmapListList = new ArrayList<>();
+    private final BackupQrDialog.Items qrItems = new BackupQrDialog.Items();
+    /** The last export had no password: the QR dialog warns when an item spans codes. */
+    private boolean exportedUnencrypted;
 
     private RadioButton currentPasswordButton;
     private RadioButton randomPasswordButton;
@@ -114,16 +117,8 @@ public class ExportKeysActivity extends BaseCryptoActivity {
     }
 
     private void makeQr() {
-        if (!jsonList.isEmpty()) {
-            bitmapListList = QRCodeGenerator.makeQRBitmapsList(jsonList,backupHeader);
-            List<Bitmap> flattenedBitmaps = new ArrayList<>();
-            for (List<Bitmap> bitmapList : bitmapListList) {
-                flattenedBitmaps.addAll(bitmapList);
-            }
-            QRCodeGenerator.showQRDialog(this, flattenedBitmaps);
-        } else {
-            ToastUtils.showWarning(this, getString(R.string.no_data_to_make_qr_code));
-        }
+        // Item by item: a lost or misordered code costs only its own item.
+        BackupQrDialog.show(this, qrItems, backupHeader, exportedUnencrypted, "keys");
     }
 
     private void setupRadioButtonListeners() {
@@ -145,6 +140,7 @@ public class ExportKeysActivity extends BaseCryptoActivity {
     protected void setupButtons() {
         exportButton.setOnClickListener(v -> {
             jsonList.clear();
+            qrItems.clear();
             if (currentPasswordButton.isChecked()) {
                 getInputtedString("Input current password:");
                 return;
@@ -203,6 +199,7 @@ public class ExportKeysActivity extends BaseCryptoActivity {
         backupHeader.setItems(keyInfoList.size());
 
         List<String> keyAndHeaderList = new ArrayList<>();
+        exportedUnencrypted = DON_T_ENCRYPT.equals(encryptMethod);
         String randomPassword = null;
         pendingRandomPassword = null;
         switch (encryptMethod) {
@@ -238,6 +235,8 @@ public class ExportKeysActivity extends BaseCryptoActivity {
             keyAndHeaderList.add(headerNiceJson);
 
             jsonList.addAll(keyAndHeaderList);
+            qrItems.addHint(keyAndHeaderList.get(0), this);
+            qrItems.addHeader(keyAndHeaderList.get(1), this);
         }
 
         byte[] dbSymkey = ConfigureManager.getInstance().getSymkey();
@@ -246,6 +245,7 @@ public class ExportKeysActivity extends BaseCryptoActivity {
             KeyInfo keyInfo = keyInfoList.get(i);
             if (keyInfo == null) continue;
             String json = addKeyInfoJson(enteredPassword, encryptMethod, keyInfo, randomPassword, dbSymkey, this);
+            if (json != null) qrItems.add(json, BackupQrDialog.fidLabel(keyInfo.getLabel(), keyInfo.getId()), keyInfo.getId());
             if(json!=null)jsonList.add(json);
         }
 

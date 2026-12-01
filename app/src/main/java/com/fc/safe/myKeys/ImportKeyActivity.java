@@ -28,6 +28,8 @@ import com.fc.safe.secret.FcEntityImporter;
 import com.fc.safe.ui.DetailFragment;
 import com.fc.safe.utils.TextIconsUtils;
 import com.fc.safe.utils.ToastUtils;
+import com.fc.safe.utils.BackupJson;
+import com.fc.safe.utils.BackupImportNotes;
 import com.fc.safe.utils.WaitingTask;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -144,7 +146,8 @@ public class ImportKeyActivity extends BaseCryptoActivity {
     protected void handleQrScanResult(int requestCode, String qrContent) {
         if (requestCode == QR_SCAN_KEY_REQUEST_CODE) {
             exitFileMode();
-            keyInput.setText(qrContent);
+            // A backup's codes may come in several goes: add to one already begun.
+            keyInput.setText(BackupJson.appendScanned(textOf(keyInput), qrContent));
         } else if (requestCode == QR_SCAN_PASSWORD_REQUEST_CODE) {
             passwordInput.setText(qrContent);
         } else if (requestCode == QR_SCAN_LABEL_REQUEST_CODE) {
@@ -182,6 +185,8 @@ public class ImportKeyActivity extends BaseCryptoActivity {
             }
             case BACKUP -> {
                 message = getString(R.string.key_detected_backup);
+                String progress = fileUri == null ? BackupImportNotes.progressLine(this, text) : null;
+                if (progress != null) message += "\n" + progress;
                 color = R.color.colorPrimary;
             }
             case NON_PASSWORD_CIPHER -> message = getString(R.string.key_non_password_cipher);
@@ -345,6 +350,7 @@ public class ImportKeyActivity extends BaseCryptoActivity {
     }
 
     private void importBackup(String password) {
+        String typed = fileUri == null ? textOf(keyInput).trim() : null;
         // A fresh importer for every attempt, because it accumulates results across calls.
         importer = new FcEntityImporter<>(this, KeyInfo.class, new FcEntityImporter.OnImportListener<>() {
             @Override
@@ -353,6 +359,7 @@ public class ImportKeyActivity extends BaseCryptoActivity {
                     ToastUtils.showError(ImportKeyActivity.this, R.string.no_key_info_found);
                     return;
                 }
+                BackupImportNotes.warnShortfall(ImportKeyActivity.this, typed, result.size());
                 KeyInfoManager.saveAndFinish(ImportKeyActivity.this, result);
             }
 

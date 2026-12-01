@@ -1,5 +1,7 @@
 package com.fc.safe.myKeys;
 
+import com.fc.safe.utils.BackupJson;
+
 import com.fc.fc_ajdk.core.crypto.CryptoDataByte;
 import com.fc.fc_ajdk.core.crypto.EncryptType;
 import com.fc.fc_ajdk.core.crypto.KeyTools;
@@ -121,16 +123,9 @@ public final class KeyInputDetector {
         return Kind.BACKUP;
     }
 
+    /** A damaged object is skipped, not allowed to swallow the next: see {@link BackupJson}. */
     private static List<String> readJsonObjects(String text) {
-        List<String> objects = new ArrayList<>();
-        try (InputStream is = new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8))) {
-            byte[] json;
-            while ((json = JsonUtils.readOneJsonFromInputStream(is)) != null) {
-                objects.add(new String(json, StandardCharsets.UTF_8));
-            }
-        } catch (Exception ignore) {
-        }
-        return objects;
+        return BackupJson.splitJsonObjects(text);
     }
 
     private static CryptoDataByte parseCipherJson(String json) {
