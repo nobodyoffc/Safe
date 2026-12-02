@@ -20,10 +20,12 @@ import org.jetbrains.annotations.NotNull;
 import java.io.BufferedReader;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import javax.crypto.Mac;
@@ -368,10 +370,7 @@ public class KeyTools {
     }
 
     public static String hash160ToBtcBech32Addr(String hash160Hex) {
-        byte[] b = Hex.fromHex(hash160Hex);
-        byte[] d = {0x00};
-        byte[] addrRaw = hash160ToAddrBytes(b,d);
-        return org.bitcoinj.core.Bech32.encode("bc", addrRaw);
+        return BtcAddrConverter.hash160ToBech32(Hex.fromHex(hash160Hex));
     }
 
    public static String hash160ToBtcBech32Addr(byte[] hash160Bytes) {
@@ -1021,8 +1020,8 @@ public class KeyTools {
         if (entropy == null) {
             throw new IllegalArgumentException("Entropy cannot be null");
         }
-        if (entropy.length != 16 && entropy.length != 32) {
-            throw new IllegalArgumentException("Entropy must be 16 bytes (128 bits) or 32 bytes (256 bits), got: " + entropy.length + " bytes");
+        if (entropy.length < 16 || entropy.length > 32 || entropy.length % 4 != 0) {
+            throw new IllegalArgumentException("Entropy must be 16, 20, 24, 28 or 32 bytes, got: " + entropy.length + " bytes");
         }
 
         List<String> wordList = loadBip39WordList();
@@ -1069,10 +1068,10 @@ public class KeyTools {
         }
 
         List<String> wordList = loadBip39WordList();
-        String[] words = mnemonic.trim().toLowerCase().split("\\s+");
+        String[] words = normalizeMnemonic(mnemonic).split(" ");
 
-        if (words.length != 12 && words.length != 24) {
-            throw new IllegalArgumentException("Mnemonic must be 12 or 24 words, got: " + words.length + " words");
+        if (words.length < 12 || words.length > 24 || words.length % 3 != 0) {
+            throw new IllegalArgumentException("Mnemonic must be 12, 15, 18, 21 or 24 words, got: " + words.length + " words");
         }
 
         // Convert words to indices
@@ -1092,7 +1091,8 @@ public class KeyTools {
         }
 
         // Calculate expected entropy and checksum lengths
-        int entropyLengthBits = words.length == 12 ? 128 : 256;
+        // Every 3 words carry 32 bits of entropy and 1 bit of checksum
+        int entropyLengthBits = words.length / 3 * 32;
         int checksumLengthBits = entropyLengthBits / 32;
 
         // Extract entropy bits
@@ -1120,6 +1120,22 @@ public class KeyTools {
 
 
     /**
+     * The phrase as BIP39 hashes it: NFKD, lower case, words joined by single spaces.
+     */
+    public static String normalizeMnemonic(String mnemonic) {
+        if (mnemonic == null) return "";
+        String text = Normalizer.normalize(mnemonic, Normalizer.Form.NFKD).trim().toLowerCase(Locale.ROOT);
+        return text.isEmpty() ? "" : String.join(" ", text.split("\\s+"));
+    }
+
+    /**
+     * The BIP39 English word list, read once. Callers must not change it.
+     */
+    public static List<String> bip39WordList() throws Exception {
+        return loadBip39WordList();
+    }
+
+    /**
      * Convert BIP39 mnemonic to seed using PBKDF2-HMAC-SHA512
      * @param mnemonic BIP39 mnemonic phrase (space-separated words)
      * @param passphrase Optional passphrase (can be empty string "")
@@ -1130,8 +1146,11 @@ public class KeyTools {
             throw new IllegalArgumentException("Mnemonic cannot be null or empty");
         }
 
-        String normalizedMnemonic = mnemonic.trim().toLowerCase();
-        String salt = "mnemonic" + (passphrase == null ? "" : passphrase);
+        // BIP39 hashes the NFKD form with single spaces: a pasted phrase with a line
+        // break or double space must still give the wallet's seed.
+        String normalizedMnemonic = normalizeMnemonic(mnemonic);
+        String salt = Normalizer.normalize("mnemonic" + (passphrase == null ? "" : passphrase),
+                Normalizer.Form.NFKD);
 
         return pbkdf2HmacSha512(normalizedMnemonic.getBytes(StandardCharsets.UTF_8),
                 salt.getBytes(StandardCharsets.UTF_8),
@@ -1289,6 +1308,85 @@ public class KeyTools {
     }
 
     /**
+     * The private key at a BIP32 path, e.g. from {@link #parseBip32Path}, under a
+     * BIP39 seed. The caller wipes the seed and the returned key.
+     */
+    public static byte[] bip32PrikeyFromSeed(byte[] seed, int[] path) throws Exception {
+        byte[] masterKey = deriveMasterKey(seed);
+        try {
+            return deriveChildKey(masterKey, path);
+        } finally {
+            Arrays.fill(masterKey, (byte) 0);
+        }
+    }
+
+    /**
+     * Parses "m/44'/0'/0'/0/5" (h or H also mark a hardened level) into BIP32 indices.
+     * A bare "m" is the master key.
+     * @throws IllegalArgumentException when the path is malformed
+     */
+    public static int[] parseBip32Path(String path) {
+        if (path == null) throw new IllegalArgumentException("Path is empty");
+        String text = path.replaceAll("\\s", "");
+        if (text.equals("m") || text.equals("M")) return new int[0];
+        if (!text.startsWith("m/") && !text.startsWith("M/")) {
+            throw new IllegalArgumentException("Path must start with m/");
+        }
+        String[] parts = text.substring(2).split("/", -1);
+        int[] indices = new int[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i];
+            boolean hardened = part.endsWith("'") || part.endsWith("h") || part.endsWith("H");
+            if (hardened) part = part.substring(0, part.length() - 1);
+            if (part.isEmpty() || !part.chars().allMatch(Character::isDigit) || part.length() > 10) {
+                throw new IllegalArgumentException("Bad path level: " + parts[i]);
+            }
+            long index = Long.parseLong(part);
+            if (index > 0x7FFFFFFFL) throw new IllegalArgumentException("Path index too large: " + parts[i]);
+            indices[i] = hardened ? (int) (index | 0x80000000L) : (int) index;
+        }
+        return indices;
+    }
+
+    /** The text form of BIP32 indices, hardened levels marked with an apostrophe. */
+    public static String formatBip32Path(int[] path) {
+        StringBuilder sb = new StringBuilder("m");
+        for (int index : path) {
+            sb.append('/').append(index & 0x7FFFFFFF);
+            if ((index & 0x80000000) != 0) sb.append('\'');
+        }
+        return sb.toString();
+    }
+
+    /** An Ethereum address in EIP-55 mixed-case checksum form, as wallets show it. */
+    public static String toEip55Address(String address) {
+        String hex = address.startsWith("0x") || address.startsWith("0X") ? address.substring(2) : address;
+        hex = hex.toLowerCase(Locale.ROOT);
+        byte[] hash = Hash.sha3(hex.getBytes(StandardCharsets.US_ASCII));
+        StringBuilder sb = new StringBuilder("0x");
+        for (int i = 0; i < hex.length(); i++) {
+            char c = hex.charAt(i);
+            int nibble = (hash[i / 2] >> (i % 2 == 0 ? 4 : 0)) & 0x0f;
+            sb.append(nibble >= 8 ? Character.toUpperCase(c) : c);
+        }
+        return sb.toString();
+    }
+
+    /** BIP84 native SegWit (P2WPKH) Bitcoin address, bc1q..., of a compressed pubkey. */
+    public static String pubkeyToBtcP2wpkhAddr(byte[] pubkey33) {
+        return BtcAddrConverter.hash160ToBech32(pubkeyToHash160(pubkey33));
+    }
+
+    /** BIP49 nested SegWit (P2SH-P2WPKH) Bitcoin address, 3..., of a compressed pubkey. */
+    public static String pubkeyToBtcP2shP2wpkhAddr(byte[] pubkey33) {
+        byte[] redeemScript = new byte[22];
+        redeemScript[0] = 0x00; // OP_0
+        redeemScript[1] = 0x14; // push 20 bytes
+        System.arraycopy(pubkeyToHash160(pubkey33), 0, redeemScript, 2, 20);
+        return Base58.encode(hash160ToAddrBytes(pubkeyToHash160(redeemScript), new byte[]{0x05}));
+    }
+
+    /**
      * Derive master key from seed using HMAC-SHA512
      */
     private static byte[] deriveMasterKey(byte[] seed) throws Exception {
@@ -1353,7 +1451,11 @@ public class KeyTools {
             BigInteger iLInt = new BigInteger(1, iL);
             BigInteger n = new BigInteger("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141", 16);
 
+            // BIP32: a tweak at or above n, or a zero child, makes this index invalid
+            if (iLInt.compareTo(n) >= 0) throw new IllegalStateException("Invalid BIP32 child key; use the next index");
             BigInteger childKeyInt = iLInt.add(keyInt).mod(n);
+            Arrays.fill(iL, (byte) 0);
+            if (childKeyInt.signum() == 0) throw new IllegalStateException("Invalid BIP32 child key; use the next index");
 
             // Convert back to bytes
             byte[] childKeyBytes = childKeyInt.toByteArray();

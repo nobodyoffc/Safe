@@ -30,6 +30,12 @@ android {
             version = "3.22.1"
         }
     }
+
+    // JUnit 5 tests (the BIP39/bech32 vectors) run on the JUnit Platform;
+    // the vintage engine keeps any JUnit 4 test running too.
+    testOptions {
+        unitTests.all { it.useJUnitPlatform() }
+    }
 }
 
 dependencies {
@@ -45,6 +51,7 @@ dependencies {
     // Testing
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.1")
     testImplementation("junit:junit:4.13.2")
+    testRuntimeOnly("org.junit.vintage:junit-vintage-engine:5.10.1")
 
     // Logging
     implementation("org.slf4j:slf4j-api:2.0.9")
