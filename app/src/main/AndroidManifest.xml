@@ -245,6 +245,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name="com.fc.safe.myKeys.ImportMnemonicActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name="com.fc.safe.home.ArticleDisplayActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

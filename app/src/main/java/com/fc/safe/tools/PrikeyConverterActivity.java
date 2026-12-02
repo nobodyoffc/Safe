@@ -16,6 +16,7 @@ import com.fc.fc_ajdk.utils.JsonUtils;
 import com.fc.fc_ajdk.utils.StringUtils;
 import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.safe.R;
+import com.fc.safe.utils.ToastUtils;
 import com.fc.safe.db.KeyInfoManager;
 import com.fc.safe.home.BaseCryptoActivity;
 import com.fc.safe.initiate.ConfigureManager;
@@ -138,11 +139,15 @@ public class PrikeyConverterActivity extends BaseCryptoActivity {
         try {
             byte[] prikeyBytes = null;
 
-            // Check if input is a mnemonic phrase (12 or 24 words)
+            // 24 words can be the 32-byte key written as words (the "Key as 24 words"
+            // output). That is not a wallet's BIP39 phrase, whose keys are derived
+            // from it: those are ported by ImportMnemonicActivity. 12 words hold only
+            // 16 bytes, which is no key at all.
             String[] words = key.split("\\s+");
-            if (words.length == 12 || words.length == 24) {
+            if (words.length == 24) {
                 try {
                     prikeyBytes = KeyTools.mnemonicToBytes(key);
+                    ToastUtils.showWarning(this, getString(R.string.words_read_as_key));
                 } catch (Exception e) {
                     // Not a valid mnemonic, continue with other formats
                     TimberLogger.d(TAG, "Not a valid mnemonic, trying other formats");

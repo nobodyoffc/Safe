@@ -276,7 +276,7 @@
     <string name="security_guidelines">Security Guidelines</string>
     <string name="secrets_loaded">%d secrets loaded.</string>
     <string name="security_guidelines_text">
-        1. Keep the device offline at all times, meaning it should not be connected to any other devices via cables, mobile networks, Wi-Fi, Bluetooth, NFC, or any other means.\n\n2. Ensure that private keys and passphrases are never leaked or lost. A passphrase can always generate a private key, but a private key cannot be used to derive a passphrase.\n\n3. When displaying private keys or passphrases on the screen, make sure the surroundings are secure, with no one watching or any cameras recording.\n\n4. It is recommended to use an offline QR code scanning device for physical backup of private keys and passphrases, with at least two separate backups stored in different locations and regularly checked.\n\n5. If this device is lost or suspected to be compromised, immediately transfer assets to a secure address using a backup private key.\n\n6. When generating a private key from a passphrase, the passphrase should be as long and complex as possible, containing multiple types of characters. Do not use famous quotes or poems. Remember, you are up against hackers worldwide with immense computing power and advanced skills.\n\n7. When generating a private key from a passphrase, choose Argon2id: it is slow and memory-hard, so every guess costs an attacker time and memory. SHA-256 is fast and offers no protection against brute-force attacks; use it only for compatibility with existing SHA-256-derived keys. Never test an asset-storing passphrase online.\n\n8. You can generate a private key on a secure and trusted external device and import it into the system via scanning or manual entry. The security of this step depends on the source of the private key and your operational precautions.\n\n9. Mnemonics add complexity to private key security strategies; therefore, this system does not support mnemonic phrases. You can import a private key exported from a third-party device instead.\n\n10. Once again: Private keys and passphrases must never be leaked or lost, and the device must remain offline. This is the core purpose of this system.\n\n11. This application does not connect to the internet or collect any user or application data; therefore, it is not responsible for any data leaks. Users must ensure the security of their devices. \n\n
+        1. Keep the device offline at all times, meaning it should not be connected to any other devices via cables, mobile networks, Wi-Fi, Bluetooth, NFC, or any other means.\n\n2. Ensure that private keys and passphrases are never leaked or lost. A passphrase can always generate a private key, but a private key cannot be used to derive a passphrase.\n\n3. When displaying private keys or passphrases on the screen, make sure the surroundings are secure, with no one watching or any cameras recording.\n\n4. It is recommended to use an offline QR code scanning device for physical backup of private keys and passphrases, with at least two separate backups stored in different locations and regularly checked.\n\n5. If this device is lost or suspected to be compromised, immediately transfer assets to a secure address using a backup private key.\n\n6. When generating a private key from a passphrase, the passphrase should be as long and complex as possible, containing multiple types of characters. Do not use famous quotes or poems. Remember, you are up against hackers worldwide with immense computing power and advanced skills.\n\n7. When generating a private key from a passphrase, choose Argon2id: it is slow and memory-hard, so every guess costs an attacker time and memory. SHA-256 is fast and offers no protection against brute-force attacks; use it only for compatibility with existing SHA-256-derived keys. Never test an asset-storing passphrase online.\n\n8. You can generate a private key on a secure and trusted external device and import it into the system via scanning or manual entry. The security of this step depends on the source of the private key and your operational precautions.\n\n9. Safe never creates or stores mnemonic phrases. If your keys are in another wallet, you can import them by its mnemonic (Import Mnemonic): Safe reads the phrase once, saves only the private keys you tick, and forgets the phrase. Keep the phrase itself as that wallet\'s backup, offline.\n\n10. Once again: Private keys and passphrases must never be leaked or lost, and the device must remain offline. This is the core purpose of this system.\n\n11. This application does not connect to the internet or collect any user or application data; therefore, it is not responsible for any data leaks. Users must ensure the security of their devices. \n\n
     </string>
 
     <string name="stop">Stop</string>
@@ -714,4 +714,42 @@
     <string name="qr_scan_progress">%1$d of %2$d items read</string>
     <string name="qr_scan_partial">The last item needs its next part.</string>
     <string name="import_shortfall">Imported %1$d of %2$d items — the rest were missing or unreadable. Scan their codes and import again.</string>
+    <!-- Import keys from a BIP39 mnemonic -->
+    <string name="import_mnemonic">Import Mnemonic</string>
+    <string name="mnemonic_hint">Mnemonic phrase of 12–24 words</string>
+    <string name="mnemonic_passphrase_hint">BIP39 passphrase (optional)</string>
+    <string name="mnemonic_path">Derivation path</string>
+    <string name="mnemonic_custom_path_hint">Path; i is the address index, e.g. m/44\'/60\'/i\'/0/0</string>
+    <string name="mnemonic_bad_path">Bad path: %1$s</string>
+    <string name="mnemonic_show_as">Show as</string>
+    <string name="mnemonic_show_fid" translatable="false">FID</string>
+    <string name="mnemonic_show_btc" translatable="false">BTC</string>
+    <string name="mnemonic_show_eth" translatable="false">ETH</string>
+    <string name="mnemonic_show_doge" translatable="false">DOGE</string>
+    <string name="mnemonic_show_ltc" translatable="false">LTC</string>
+    <string name="mnemonic_show_trx" translatable="false">TRX</string>
+    <string name="mnemonic_preset_btc44">Bitcoin</string>
+    <string name="mnemonic_preset_btc49">Bitcoin SegWit 3…</string>
+    <string name="mnemonic_preset_btc84">Bitcoin SegWit bc1…</string>
+    <string name="mnemonic_preset_bch">Bitcoin Cash</string>
+    <string name="mnemonic_preset_eth">Ethereum</string>
+    <string name="mnemonic_preset_doge">Dogecoin</string>
+    <string name="mnemonic_preset_ltc">Litecoin</string>
+    <string name="mnemonic_preset_trx">TRON</string>
+    <string name="mnemonic_preset_custom">Custom path</string>
+    <string name="mnemonic_status_valid">Valid %1$d-word phrase. Tick the addresses to import.</string>
+    <string name="mnemonic_status_count">%1$d words; a phrase has 12, 15, 18, 21 or 24</string>
+    <string name="mnemonic_status_unknown_word">Not a BIP39 word: %1$s</string>
+    <string name="mnemonic_status_bad_checksum">Checksum fails: a word is wrong or out of order</string>
+    <string name="mnemonic_page">#%1$d – #%2$d</string>
+    <string name="mnemonic_previous_page">Previous page</string>
+    <string name="mnemonic_next_page">Next page</string>
+    <string name="mnemonic_go_to_index">Start from address index</string>
+    <string name="mnemonic_selected">%1$d selected</string>
+    <string name="mnemonic_select_one">Tick at least one address to import</string>
+    <string name="mnemonic_already_added">%1$d already added, skipped</string>
+    <string name="mnemonic_deriving">Deriving keys…</string>
+    <string name="mnemonic_not_saved_note">Safe saves only the private keys of the addresses you tick, not the phrase. Keep your phrase as the backup. Long-press an address to copy it.</string>
+    <string name="key_as_24_words">Key as 24 words (not a wallet phrase)</string>
+    <string name="words_read_as_key">These 24 words were read as the key itself, not as a wallet\'s mnemonic. To port keys from a wallet\'s phrase, use Import Mnemonic.</string>
 </resources>

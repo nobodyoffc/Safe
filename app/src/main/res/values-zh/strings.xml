@@ -261,7 +261,7 @@
 6. 采用密语生成私钥时，密语应尽量长、复杂、包含多种类型字符，切勿使用名言诗句等。记住，您面对的是全世界拥有巨大算力和高超技能的黑客。\n\n
 7. 用密语生成私钥时，请选择 Argon2id：它计算慢且占用内存，黑客每猜一次都要付出时间和内存。SHA256 速度快，无法抵御暴力破解，仅用于兼容已有的 SHA256 派生私钥。切勿用存资产的密语做在线测试。\n\n
 8. 您可以在安全可信的外部设备中产生私钥，通过扫描或手工输入的方式导入密库。这个环节的安全性将取决于私钥的来源和您的操作。\n\n
-9. 助记词使私钥安全策略更加复杂，因此，密库不支持助记词，可将第三方设备上导出的私钥导入密库使用。\n\n
+9. 密库从不生成或保存助记词。若密钥在其他钱包中，可用其助记词导入（助记词导入）：密库只读取一次助记词，仅保存你勾选的私钥，不保留助记词。助记词本身请作为该钱包的备份离线保管。\n\n
 10. 再次强调：私钥、密语绝不可泄露或丢失，设备必须离线，这是密库存在的意义。\n\n
 11. 本应用不联网，不收集任何用户和应用数据，因而不对任何数据泄漏负责，用户务必保证设备安全。\n\n
     </string>
@@ -687,4 +687,36 @@
     <string name="qr_scan_progress">已读取 %1$d / %2$d 项</string>
     <string name="qr_scan_partial">最后一项还缺下一部分。</string>
     <string name="import_shortfall">已导入 %1$d / %2$d 项——其余缺失或无法读取。请扫描它们的二维码后再次导入。</string>
+    <!-- 助记词导入 -->
+    <string name="import_mnemonic">助记词导入</string>
+    <string name="mnemonic_hint">12–24 个单词的助记词</string>
+    <string name="mnemonic_passphrase_hint">BIP39 密码（可选）</string>
+    <string name="mnemonic_path">派生路径</string>
+    <string name="mnemonic_custom_path_hint">路径，i 为地址序号，如 m/44\'/60\'/i\'/0/0</string>
+    <string name="mnemonic_bad_path">路径有误：%1$s</string>
+    <string name="mnemonic_show_as">显示为</string>
+    <string name="mnemonic_preset_btc44">比特币</string>
+    <string name="mnemonic_preset_btc49">比特币隔离见证 3…</string>
+    <string name="mnemonic_preset_btc84">比特币隔离见证 bc1…</string>
+    <string name="mnemonic_preset_bch">比特币现金</string>
+    <string name="mnemonic_preset_eth">以太坊</string>
+    <string name="mnemonic_preset_doge">狗狗币</string>
+    <string name="mnemonic_preset_ltc">莱特币</string>
+    <string name="mnemonic_preset_trx">波场</string>
+    <string name="mnemonic_preset_custom">自定义路径</string>
+    <string name="mnemonic_status_valid">有效的 %1$d 词助记词。请勾选要导入的地址。</string>
+    <string name="mnemonic_status_count">%1$d 个单词；助记词应为 12、15、18、21 或 24 个</string>
+    <string name="mnemonic_status_unknown_word">不是 BIP39 单词：%1$s</string>
+    <string name="mnemonic_status_bad_checksum">校验失败：有单词错误或顺序不对</string>
+    <string name="mnemonic_page">#%1$d – #%2$d</string>
+    <string name="mnemonic_previous_page">上一页</string>
+    <string name="mnemonic_next_page">下一页</string>
+    <string name="mnemonic_go_to_index">从地址序号开始</string>
+    <string name="mnemonic_selected">已选 %1$d 个</string>
+    <string name="mnemonic_select_one">请至少勾选一个要导入的地址</string>
+    <string name="mnemonic_already_added">%1$d 个已存在，已跳过</string>
+    <string name="mnemonic_deriving">正在派生密钥…</string>
+    <string name="mnemonic_not_saved_note">密库只保存所勾选地址的私钥，不保存助记词。请自行保管助记词作为备份。长按地址可复制。</string>
+    <string name="key_as_24_words">私钥的 24 词形式（非钱包助记词）</string>
+    <string name="words_read_as_key">这 24 个词被当作私钥本身读取，而不是钱包的助记词。要从钱包助记词导入密钥，请用“助记词导入”。</string>
 </resources>

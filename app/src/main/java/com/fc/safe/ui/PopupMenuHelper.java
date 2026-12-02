@@ -20,6 +20,7 @@ import com.fc.safe.tools.PrikeyConverterActivity;
 import com.fc.safe.tools.PubkeyConverterActivity;
 import com.fc.safe.tools.AddressConverterActivity;
 import com.fc.safe.myKeys.ImportKeyActivity;
+import com.fc.safe.myKeys.ImportMnemonicActivity;
 import com.fc.safe.secret.ImportSecretActivity;
 import com.fc.safe.tools.JsonConvertActivity;
 
@@ -88,6 +89,11 @@ public class PopupMenuHelper {
         importKeys.setOnClickListener(v -> {
             popupWindow.dismiss();
             context.startActivity(new Intent(context, ImportKeyActivity.class));
+        });
+
+        popupView.findViewById(R.id.import_mnemonic).setOnClickListener(v -> {
+            popupWindow.dismiss();
+            context.startActivity(new Intent(context, ImportMnemonicActivity.class));
         });
 
         findNiceFid.setOnClickListener(v -> {
