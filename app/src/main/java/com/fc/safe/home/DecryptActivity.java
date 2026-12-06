@@ -13,6 +13,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import com.fc.fc_ajdk.config.Configure;
 import com.fc.fc_ajdk.core.crypto.CryptoDataByte;
 import com.fc.fc_ajdk.core.crypto.Decryptor;
+import com.fc.fc_ajdk.core.crypto.Algorithm.Bitcore;
 import com.fc.fc_ajdk.core.crypto.EncryptType;
 import com.fc.fc_ajdk.core.crypto.KeyTools;
 import com.fc.fc_ajdk.data.fcData.KeyInfo;
@@ -210,7 +211,10 @@ public class DecryptActivity extends BaseCryptoActivity {
             return CryptoDataByte.fromJson(cipher);
         } else if (StringUtils.isBase64(cipher)) {
             byte[] bundle = Base64.decode(cipher, Base64.DEFAULT);
-            return CryptoDataByte.fromBundle(bundle);
+            CryptoDataByte parsed = CryptoDataByte.fromBundle(bundle);
+            // Not an FC bundle: try a raw Bitcore ECIES encbuf (EC point || iv || cipher || HMAC).
+            if (parsed == null) parsed = Bitcore.cipherToCryptoDataByte(bundle);
+            return parsed;
         }
         return null;
     }
