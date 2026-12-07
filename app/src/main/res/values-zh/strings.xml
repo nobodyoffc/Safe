@@ -3,7 +3,7 @@
     <string name="app_name">密库</string>
     <string name="safe_v_by_no1_nrc7">密库 v%1$s By No1_NrC7</string>
 
-    <string name="scan_notification">点击扫描按钮开始扫描二维码。</string>
+    <string name="scan_notification">点击此处扫描二维码</string>
     <string name="make">生成</string>
     <string name="clear">清除</string>
     <string name="copy">复制</string>

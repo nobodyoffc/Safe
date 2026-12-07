@@ -241,6 +241,14 @@ public class QrCodeActivity extends AppCompatActivity {
                 }
             });
         }
+        // Tapping the camera area starts scanning; it never stops a running scan
+        // (the Scan button still toggles).
+        View scanAreaContainer = findViewById(R.id.scanAreaContainer);
+        if (scanAreaContainer != null) {
+            scanAreaContainer.setOnClickListener(v -> {
+                if (!isScanningEnabled) toggleScanning();
+            });
+        }
         if (galleryButton != null) {
             galleryButton.setOnClickListener(v -> openGallery());
         }
