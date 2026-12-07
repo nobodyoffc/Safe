@@ -10,8 +10,8 @@ android {
         applicationId = "com.fc.safe"
         minSdk = 28
         targetSdk = 34
-        versionCode = 206
-        versionName = "2.5.1"
+        versionCode = 207
+        versionName = "2.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
