@@ -4,8 +4,7 @@ import static com.fc.fc_ajdk.constants.FieldNames.CID;
 import static com.fc.fc_ajdk.constants.FieldNames.FID;
 import static com.fc.fc_ajdk.constants.FieldNames.MEMO;
 import static com.fc.fc_ajdk.constants.FieldNames.NOTICE_FEE;
-import static com.fc.fc_ajdk.constants.FieldNames.SEE_STATEMENT;
-import static com.fc.fc_ajdk.constants.FieldNames.SEE_WRITINGS;
+import static com.fc.fc_ajdk.constants.FieldNames.FOLLOW;
 import static com.fc.fc_ajdk.constants.FieldNames.TITLES;
 import static com.fc.fc_ajdk.constants.FieldNames.UPDATE_HEIGHT;
 import static com.fc.fc_ajdk.constants.FieldNames.UPDATE_TIME;
@@ -29,6 +28,15 @@ import java.util.ArrayList;
 
 public class Contact extends CidInfo {
 
+    /**
+     * The kinds a contact can be followed for (FEIP12 {@code follow} / {@code followMute}), named
+     * by their chain index. A name in {@code followMute} not listed here is kept but ignored.
+     */
+    public static final String FOLLOW_STATEMENT = "statement";
+    public static final List<String> FOLLOW_KINDS = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList(FOLLOW_STATEMENT, "text", "image", "video", "sound",
+                    "app", "service", "protocol", "code"));
+
     private String alg;
     private String cipher;
 
@@ -45,7 +53,14 @@ public class Contact extends CidInfo {
     private List<String> titles;
 
     private String memo;
+    /** Follow this contact's records: every kind in FOLLOW_KINDS but followMute. */
+    private Boolean follow;
+    /** Kinds left out while follow is on. Null or empty: none. */
+    private List<String> followMute;
+    /** FEIP12 before follow: read from older records, never written. See normalizeFollow(). */
+    @Deprecated
     private Boolean seeStatement;
+    @Deprecated
     private Boolean seeWritings;
 
     private Long noticeFeeSat;
@@ -82,9 +97,7 @@ public class Contact extends CidInfo {
         map.put(FID, "");
         map.put(TITLES, new ArrayList<>().add(""));
         map.put(MEMO, "");
-        map.put(SEE_STATEMENT, true);
-
-        map.put(SEE_WRITINGS, true);
+        map.put(FOLLOW, true);
         return map;
     }
 
@@ -143,6 +156,7 @@ public class Contact extends CidInfo {
                         }
                         Contact contactDetail = JsonUtils.fromJson(new String(dataBytes), Contact.class);
                         if(contactDetail!=null){
+                            contactDetail.normalizeFollow();
                             contactDetail.setId(contact.getId());
                             contactDetail.setLastHeight(contact.getLastHeight());
                             return contactDetail;
@@ -171,6 +185,7 @@ public class Contact extends CidInfo {
                 Contact decryptedDetail = JsonUtils.fromJson(decryptedContent, Contact.class);
                 
                 if (decryptedDetail != null) {
+                    decryptedDetail.normalizeFollow();
                     decryptedDetail.setId(contact.getId());
                     decryptedDetail.setLastHeight(contact.getLastHeight());
                     return decryptedDetail;
@@ -214,20 +229,56 @@ public class Contact extends CidInfo {
         this.memo = memo;
     }
 
-    public Boolean getSeeStatement() {
-        return seeStatement;
+    public Boolean getFollow() {
+        return follow;
     }
 
-    public void setSeeStatement(Boolean seeStatement) {
-        this.seeStatement = seeStatement;
+    public void setFollow(Boolean follow) {
+        this.follow = follow;
     }
 
-    public Boolean getSeeWritings() {
-        return seeWritings;
+    public List<String> getFollowMute() {
+        return followMute;
     }
 
-    public void setSeeWritings(Boolean seeWritings) {
-        this.seeWritings = seeWritings;
+    public void setFollowMute(List<String> followMute) {
+        this.followMute = followMute == null || followMute.isEmpty() ? null : new ArrayList<>(followMute);
+    }
+
+    /**
+     * Whether this contact's records of {@code kind} (one of {@link #FOLLOW_KINDS}) are followed:
+     * not deleted, {@code follow} on and {@code kind} not muted. A record with only the older
+     * {@code seeStatement} / {@code seeWritings} is read as {@link #normalizeFollow()} would.
+     */
+    public boolean isFollowed(String kind) {
+        if (kind == null || !FOLLOW_KINDS.contains(kind)) return false;
+        if (Boolean.FALSE.equals(isActive())) return false;
+        if (follow == null && (seeStatement != null || seeWritings != null)) {
+            return FOLLOW_STATEMENT.equals(kind) ? Boolean.TRUE.equals(seeStatement) : Boolean.TRUE.equals(seeWritings);
+        }
+        return Boolean.TRUE.equals(follow) && (followMute == null || !followMute.contains(kind));
+    }
+
+    /**
+     * Moves an older record's {@code seeStatement} / {@code seeWritings} into {@code follow} /
+     * {@code followMute} and clears them, so they are not written again.
+     */
+    public void normalizeFollow() {
+        if (follow == null && (seeStatement != null || seeWritings != null)) {
+            boolean statement = Boolean.TRUE.equals(seeStatement);
+            boolean writings = Boolean.TRUE.equals(seeWritings);
+            follow = statement || writings;
+            List<String> mute = new ArrayList<>();
+            if (follow) {
+                for (String kind : FOLLOW_KINDS) {
+                    boolean on = FOLLOW_STATEMENT.equals(kind) ? statement : writings;
+                    if (!on) mute.add(kind);
+                }
+            }
+            setFollowMute(mute);
+        }
+        seeStatement = null;
+        seeWritings = null;
     }
 
     public Long getNoticeFeeSat() {
