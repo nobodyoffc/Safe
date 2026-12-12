@@ -8,7 +8,8 @@
         "FTSP0",
         "FVEP0"
       ],
-      "name" : "Safe",
+      "name" : "Safe for Android",
+      "asset" : "Safe-v*.zip",
       "langs" : [
         "Java"
       ],
