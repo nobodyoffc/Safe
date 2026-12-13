@@ -190,7 +190,7 @@
     <string name="choose_multisig_id">选择多签身份</string>
     <string name="as_hex">先转为字节</string>
     <string name="import_multisig_tx">导入多签交易</string>
-    <string name="copy_result">复制交易</string>
+    <string name="copy_result">复制结果</string>
     <string name="built_you_can_broadcast_it">成功！可以广播交易了</string>
     <string name="failed_to_build_multisig_tx">构建多签交易失败</string>
     <string name="build">组装</string>
@@ -741,4 +741,6 @@
     <string name="chain_bad_sender">发送者不是有效的 %1$s 地址</string>
     <string name="chain_mixed_senders">所有输入都必须属于发送者</string>
     <string name="chain_no_key">Safe 中没有 %1$s 的私钥</string>
+    <string name="pubkey_qr">公钥二维码，用于 MyCoins 等观察钱包</string>
+    <string name="scan_next_part">已加入一部分，请扫描下一个码。</string>
 </resources>

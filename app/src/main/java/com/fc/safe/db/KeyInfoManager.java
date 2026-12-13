@@ -60,6 +60,7 @@ public class KeyInfoManager {
                 instance.keyInfoDB = null;
             }
             instance = null;
+            storedKeysCompleted = false; // another password opens another database
             TimberLogger.d(TAG, "KeyInfoManager instance reset");
         }
     }
@@ -147,6 +148,7 @@ public class KeyInfoManager {
      */
     public void addKeyInfo(KeyInfo keyInfo) {
         keyInfo.setSaveTime(DateUtils.longToTime(System.currentTimeMillis(), DateUtils.TO_MINUTE));
+        keyInfo.completeDerivedFields(ConfigureManager.getInstance().getSymkey());
         encryptAndSetPrikeyCipher(keyInfo);
         keyInfoDB.put(keyInfo.getId(), keyInfo);
         TimberLogger.i(TAG, "Added KeyInfo with ID: %s", keyInfo.getId());
@@ -159,6 +161,8 @@ public class KeyInfoManager {
             if(keyInfo.getSaveTime() == null) {
                 keyInfo.setSaveTime(DateUtils.longToTime(System.currentTimeMillis(), DateUtils.TO_MINUTE));
             }
+            // Backups carry no pubkey or addresses: add them while the plain key is at hand.
+            keyInfo.completeDerivedFields(ConfigureManager.getInstance().getSymkey());
             encryptAndSetPrikeyCipher(keyInfo);
             
             if(keyInfo.getId() == null) {
@@ -179,6 +183,34 @@ public class KeyInfoManager {
         }
         keyInfoDB.put(keyInfoMap);
         TimberLogger.i(TAG, "%s keyInfos added.", count);
+    }
+
+    private static boolean storedKeysCompleted;
+
+    /**
+     * Once per app session, after the password has opened the database: adds the pubkey and
+     * the chain addresses to stored keys that lack them (restored from a backup, or saved by
+     * an older version), so every key can show its pubkey QR and addresses.
+     *
+     * @return how many keys were completed
+     */
+    public synchronized int completeStoredKeysOnce() {
+        if (storedKeysCompleted || keyInfoDB == null) return 0;
+        byte[] symkey = ConfigureManager.getInstance().getSymkey();
+        if (symkey == null) return 0;
+        storedKeysCompleted = true;
+        Map<String, KeyInfo> changed = new HashMap<>();
+        for (KeyInfo keyInfo : getAllKeyInfoList()) {
+            if (keyInfo != null && keyInfo.getId() != null && keyInfo.completeDerivedFields(symkey)) {
+                changed.put(keyInfo.getId(), keyInfo);
+            }
+        }
+        if (!changed.isEmpty()) {
+            keyInfoDB.put(changed);
+            keyInfoDB.commit();
+        }
+        TimberLogger.i(TAG, "Completed pubkey/addresses of %s stored keys", changed.size());
+        return changed.size();
     }
 
     /**

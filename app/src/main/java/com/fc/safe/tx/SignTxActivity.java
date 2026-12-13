@@ -198,11 +198,16 @@ public class SignTxActivity extends BaseCryptoActivity {
     }
 
     public void updateButtonTexts() {
+        // Until it is signed there is nothing to hand over: only Sign is offered, so the
+        // unsigned request can't be copied or shown as QR by mistake.
         if(isSigned){
+            makeQrButton.setVisibility(View.VISIBLE);
+            copyButton.setVisibility(View.VISIBLE);
             copyButton.setText(R.string.copy_result);
             signButton.setText(R.string.done);
         } else{
-            copyButton.setText(R.string.copy_tx);
+            makeQrButton.setVisibility(View.GONE);
+            copyButton.setVisibility(View.GONE);
             signButton.setText(R.string.sign);
         }
     }

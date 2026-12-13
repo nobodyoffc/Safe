@@ -128,11 +128,24 @@ public class ImportTxInfoActivity extends BaseCryptoActivity {
     @Override
     protected void handleQrScanResult(int requestCode, String qrContent) {
         if (requestCode == QR_SCAN_JSON_REQUEST_CODE) {
-            jsonInput.setText(qrContent);
+            // A long request comes as several codes of plain text, in order (QrPages). While
+            // the field holds an unfinished JSON, each scan is the next part.
+            String current = jsonInput.getText() != null ? jsonInput.getText().toString() : "";
+            String text = !current.trim().isEmpty() && !isWholeJson(current) ? current + qrContent : qrContent;
+            jsonInput.setText(text);
+            if (!isWholeJson(text)) showToast(getString(R.string.scan_next_part));
         }
     }
 
     public static Intent createIntent(Context context) {
         return new Intent(context, ImportTxInfoActivity.class);
     }
-} 
+
+    private static boolean isWholeJson(String text) {
+        try {
+            return com.google.gson.JsonParser.parseString(text).isJsonObject();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+}

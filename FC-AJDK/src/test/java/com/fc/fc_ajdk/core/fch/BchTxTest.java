@@ -196,4 +196,21 @@ class BchTxTest {
         String signed = new TxHandler().signTx(request(), PRIKEY);
         assertEquals(new TxHandler().createTxHex(request()), ChainTxDecoder.withoutSignatures(signed));
     }
+
+    /** The request MyCoins' buildSafeRequest writes for the same send (offline-sign.test.ts). */
+    static final String MYCOINS_REQUEST = "{\"ver\":\"2\",\"chain\":\"BCH\",\"sender\":\"bitcoincash:qr78y59zz80dm3cwuk388r097pupwdguauvqmahfks\"" +
+            ",\"inputs\":[{\"birthTxId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"" +
+            ",\"birthIndex\":1,\"value\":100000,\"owner\":\"bitcoincash:qr78y59zz80dm3cwuk388r097pupwdguauvqma" +
+            "hfks\"},{\"birthTxId\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"bi" +
+            "rthIndex\":0,\"value\":50000,\"owner\":\"bitcoincash:qr78y59zz80dm3cwuk388r097pupwdguauvqmahfks\"" +
+            "}],\"outputs\":[{\"owner\":\"bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a\",\"value\":12" +
+            "0000}],\"changeTo\":\"bitcoincash:qr78y59zz80dm3cwuk388r097pupwdguauvqmahfks\",\"feeRate\":0.000" +
+            "01}";
+
+    @Test
+    void signsMyCoinsRequestJson() {
+        RawTxInfo r = RawTxInfo.fromJson(MYCOINS_REQUEST, RawTxInfo.class);
+        assertNull(TxHandler.checkChainRequest(r));
+        assertEquals(MYCOINS_SIGNED_HEX, new TxHandler().signTx(r, PRIKEY));
+    }
 }

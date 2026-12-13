@@ -453,6 +453,25 @@ public class DetailFragment extends Fragment {
                     row.addView(nameView);
                     row.addView(valueView);
                     row.addView(decryptIcon);
+                } else if ("pubkey".equals(fieldName) && displayValue != null && !displayValue.isEmpty()) {
+                    // The public key alone, as a QR: MyCoins adds it as a watch-only key, builds
+                    // unsigned TXs for it and brings them here to sign. Never the key JSON, which
+                    // carries the private key cipher.
+                    ImageView qrIcon = new ImageView(requireContext());
+                    qrIcon.setImageResource(R.drawable.ic_scan);
+                    int iconSize = (int) (24 * density);
+                    LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(iconSize, iconSize);
+                    iconParams.setMargins((int) (8 * density), 0, 0, 0);
+                    qrIcon.setLayoutParams(iconParams);
+                    qrIcon.setClickable(true);
+                    qrIcon.setFocusable(true);
+                    qrIcon.setContentDescription(getString(R.string.pubkey_qr));
+                    String pubkeyHex = displayValue;
+                    qrIcon.setOnClickListener(v ->
+                            com.fc.safe.utils.QRCodeGenerator.generateAndShowQRCode(requireContext(), pubkeyHex));
+                    row.addView(nameView);
+                    row.addView(valueView);
+                    row.addView(qrIcon);
                 } else {
                     // Add views to row
                     row.addView(nameView);

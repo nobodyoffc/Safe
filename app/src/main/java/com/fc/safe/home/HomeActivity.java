@@ -31,6 +31,12 @@ public class HomeActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Keys restored from backups or saved by older versions lack the pubkey and addresses.
+        try {
+            com.fc.safe.db.KeyInfoManager.getInstance(this).completeStoredKeysOnce();
+        } catch (Exception e) {
+            com.fc.fc_ajdk.utils.TimberLogger.e("HomeActivity", "Completing stored keys failed: " + e.getMessage());
+        }
         try {
             // Log that we're starting the HomeActivity
             TimberLogger.d(TAG, "HomeActivity onCreate started");

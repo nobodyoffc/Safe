@@ -774,4 +774,6 @@
     <string name="chain_bad_sender">the sender is not a valid %1$s address</string>
     <string name="chain_mixed_senders">all inputs must belong to the sender</string>
     <string name="chain_no_key">no private key in Safe for %1$s</string>
+    <string name="pubkey_qr">Public key QR, for watch-only wallets such as MyCoins</string>
+    <string name="scan_next_part">Part added. Scan the next code.</string>
 </resources>

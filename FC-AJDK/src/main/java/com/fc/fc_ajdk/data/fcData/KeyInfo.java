@@ -233,6 +233,55 @@ public class KeyInfo extends Cid {
         trxAddr = KeyTools.pubkeyToTrxAddr(pubkey);
     }
 
+    /**
+     * Fills what a stored key can be missing: a key restored from a backup, or saved by an
+     * older version, may hold only its private key. The pubkey (and the FID, if absent) come
+     * from the private key, decrypted from {@code prikeyCipher} with {@code symkey} when no
+     * plain key is at hand; the chain addresses come from the pubkey, or from the FID alone
+     * for a watch-only FID. A private key whose FID isn't this key's id is left alone.
+     *
+     * @return true if anything was added, so the caller knows to save the key
+     */
+    public boolean completeDerivedFields(byte[] symkey) {
+        boolean changed = false;
+        if (pubkey == null || pubkey.isEmpty()) {
+            byte[] prikey = null;
+            boolean decrypted = false;
+            try {
+                if (getPrikeyBytes() != null) prikey = KeyTools.getPrikey32(getPrikeyBytes());
+                else if (getPrikey() != null) prikey = KeyTools.getPrikey32(getPrikey());
+                else if (prikeyCipher != null && symkey != null) {
+                    prikey = Decryptor.decryptPrikey(prikeyCipher, symkey);
+                    decrypted = true;
+                }
+                if (prikey != null && prikey.length == 32) {
+                    String fid = KeyTools.prikeyToFid(prikey);
+                    if (id == null || id.isEmpty()) {
+                        id = fid;
+                    }
+                    if (fid.equals(id)) {
+                        pubkey = Hex.toHex(KeyTools.prikeyToPubkey(prikey));
+                        changed = true;
+                    }
+                }
+            } catch (Exception ignored) {
+                // An unreadable key stays as it is.
+            } finally {
+                if (decrypted && prikey != null) com.fc.fc_ajdk.utils.BytesUtils.clearByteArray(prikey);
+            }
+        }
+        if (pubkey != null && !pubkey.isEmpty()) {
+            if (getBtcAddr() == null || getEthAddr() == null || getBchAddr() == null || getDogeAddr() == null) {
+                makeAddresses();
+                changed = true;
+            }
+        } else if (id != null && KeyTools.isGoodFid(id) && (getBtcAddr() == null || getBchAddr() == null)) {
+            makeAddrsFromId(id);
+            changed = true;
+        }
+        return changed;
+    }
+
     public void makeAddrsFromId(String fid) {
         byte[] hash160 = KeyTools.addrToHash160(fid);
 

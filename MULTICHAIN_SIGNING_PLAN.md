@@ -157,9 +157,22 @@ parses), and MyCoins shows and reads chunks in the same format.
 - [x] Emulator smoke test: import a BCH request, review screen, sign.
 - [ ] User: small real BCH send (MyCoins builds the request by hand or via phase 4).
 
-### Phase 2: Safe, BTC and DOGE (legacy)
+### Phase 2: Safe, BTC (native SegWit) and DOGE (legacy)
 
-- [ ] Multi-code "Import TX" scan (append chunks until the JSON parses).
+Decided 2026-12-13:
+- A key's BTC address is native SegWit **bc1q… (P2WPKH)**, the default for receiving
+  and change; its classic **1…** address (same hash160) is watched too and counted in
+  one BTC total. MyCoins already does this for its own keys (BIP143/BIP144 signer,
+  checked against the BIP143 example).
+- Safe signs watch-only BTC from **bc1q…** first: BIP143 commits to each input's
+  amount, so no `prevTx` is needed. Classic 1… inputs (which need `prevTx`) can follow.
+- BTC destinations: 1…, 3…, bc1q… (P2WPKH and P2WSH). **Taproot (bc1p…) is refused.**
+- Swaps ask which BTC address to use, classic 1… by default, and pay only from it.
+
+- [x] Multi-code "Import TX" scan (append chunks until the JSON parses).
+- [ ] BTC P2WPKH in Safe: BIP143 digest + ECDSA (low-S, DER, `SIGHASH_ALL`), BIP144
+      serialization (freecashj has none: write it in FC-AJDK), witness-aware decoder
+      for the review screen, and MyCoins' checker parsing SegWit TXs.
 - [ ] `prevTx` verification (rule 2), with tests for a wrong txid, wrong index,
       or a value that doesn't match.
 - [ ] Legacy digest + ECDSA (low-S, DER, `SIGHASH_ALL = 0x01`), via freecashj
@@ -181,18 +194,27 @@ parses), and MyCoins shows and reads chunks in the same format.
 - [ ] Tests: EIP-1559 vectors (e.g. from ethereum/tests or ethers.js), plus a USDT
       transfer and a USDC transfer round-trip with MyCoins' `rlp.ts`.
 
-### Phase 4: MyCoins Android, online side
+### Phase 4: MyCoins Android, online side — FCH and BCH built 2026-12-13, awaiting user test
 
+Safe side:
+- [x] Key detail → Pubkey row has a QR button: the bare hex public key, which MyCoins
+      imports as a watch-only key (Add Key → pubkey). Not the key JSON (it holds the cipher).
+- [x] Import TX appends each scan while the field holds an unfinished JSON, so a
+      request split over several codes can be scanned code by code.
+
+MyCoins side (branch `safe-offline-signing`):
 - [x] Un-hide BCH (MyCoins `0239b2a`).
-- [ ] Split each `build*Transaction` into "build unsigned request" and "sign",
-      keeping the hot-wallet path working.
-- [ ] Watch-only Send (`SendScreen.tsx`): build `RawTxInfo`/`EthTxInfo` and show
-      it as multi-code QR instead of signing.
-- [ ] Providers: fetch raw prev TX hex for BTC/DOGE (BlockCypher
-      `/txs/{id}?includeHex=true`, Blockbook `/api/v2/tx/{id}` → `hex`).
-- [ ] Scan Safe's signed TX (multi-code), check it matches the request
-      (same inputs; for ETH same nonce/to/value/data), broadcast, show txid.
-- [ ] Use the same coin selection; send Safe `feeRate` in coin/KB.
+- [x] `src/coins/offline-sign.ts`: `buildSafeRequest` (RawTxInfo, coin selection, fee rate
+      in coin/KB), `qrChunks` (one code up to 1800 chars, else 800-char codes),
+      `joinSignedParts`, `parseTx`, `checkSignedTx` (same inputs in order and signed;
+      requested outputs exact; at most one change to `changeTo`; fee ≤ estimate + dust).
+- [x] Watch-only Send for FCH/BCH: "Sign with Safe" → request QR → scan Safe's signed TX
+      codes → check → confirm → broadcast. Other coins say Safe can't sign them yet.
+- [x] `decodeCashAddr` returns the type, so P2SH CashAddr gets a P2SH script.
+- [x] Tests: request JSON pinned and signed by Safe's `BchTxTest.signsMyCoinsRequestJson`
+      to the same bytes MyCoins then accepts; tampered TXs refused.
+- [ ] BTC, DOGE (phase 2) and ETH/USDT/USDC (phase 3) once Safe signs them.
+- [ ] User test on devices: FCH and BCH watch-only sends.
 
 ### Phase 5: end-to-end tests
 
