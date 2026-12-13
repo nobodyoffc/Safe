@@ -170,9 +170,15 @@ Decided 2026-12-13:
 - Swaps ask which BTC address to use, classic 1… by default, and pay only from it.
 
 - [x] Multi-code "Import TX" scan (append chunks until the JSON parses).
-- [ ] BTC P2WPKH in Safe: BIP143 digest + ECDSA (low-S, DER, `SIGHASH_ALL`), BIP144
-      serialization (freecashj has none: write it in FC-AJDK), witness-aware decoder
-      for the review screen, and MyCoins' checker parsing SegWit TXs.
+- [x] BTC P2WPKH in Safe (built 2026-12-13, awaiting a real send): `SegwitTx`
+      (BIP144 codec, BIP143 digest, RFC 6979 low-S DER + `SIGHASH_ALL`), `BtcAddress`
+      (1…, 3…, bc1q… v0; bc1p… and testnet refused), `TxChain.BTC` (68 vB per input,
+      11 vB base, fee cap 200 sat/vB, inputs and change must be the sender's bc1q…,
+      no OP_RETURN), witness-aware review decoder that also checks every input is
+      signed. Safe's signed TX is byte-identical to MyCoins' signer (`BtcTxTest`).
+      MyCoins: BTC in `SAFE_SIGNABLE`, requests from bc1q… coins only, `parseTx` and
+      `checkSignedTx` read SegWit (txid without witnesses).
+      Also fixed: other-chain fee rates were truncated (7 sat/byte became 6).
 - [ ] `prevTx` verification (rule 2), with tests for a wrong txid, wrong index,
       or a value that doesn't match.
 - [ ] Legacy digest + ECDSA (low-S, DER, `SIGHASH_ALL = 0x01`), via freecashj

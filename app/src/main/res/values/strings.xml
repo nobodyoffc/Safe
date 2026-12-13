@@ -757,7 +757,6 @@
     <string name="chain_address">Address</string>
     <string name="change_mark">change, back to sender</string>
     <string name="data_output">Data (OP_RETURN)</string>
-    <string name="fee_rate_sat">%1$s sat/byte</string>
     <string name="cannot_sign_reason">Can\'t sign: %1$s</string>
     <string name="chain_unknown">Safe doesn\'t sign for this chain (%1$s)</string>
     <string name="chain_no_input">the request has no inputs</string>

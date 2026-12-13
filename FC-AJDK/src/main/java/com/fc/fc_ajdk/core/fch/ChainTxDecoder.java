@@ -2,14 +2,13 @@ package com.fc.fc_ajdk.core.fch;
 
 import com.fc.fc_ajdk.utils.Hex;
 
-import org.bitcoinj.core.Transaction;
-import org.bitcoinj.core.TransactionInput;
-import org.bitcoinj.core.TransactionOutput;
-
 import java.util.ArrayList;
 import java.util.List;
 
-/** Reads a serialized UTXO transaction for the signing screen, which shows only what it reads. */
+/**
+ * Reads a serialized UTXO transaction for the signing screen, which shows only what it reads.
+ * BTC transactions may carry SegWit witnesses (BIP144); see {@link SegwitTx}.
+ */
 public final class ChainTxDecoder {
 
     private ChainTxDecoder() {}
@@ -32,11 +31,11 @@ public final class ChainTxDecoder {
 
     /** The outputs of {@code txHex}, in order. */
     public static List<Output> outputs(String txHex, TxChain chain) {
-        Transaction tx = new Transaction(FchMainNetwork.MAINNETWORK, Hex.fromHex(txHex));
+        SegwitTx tx = SegwitTx.parse(txHex);
         List<Output> out = new ArrayList<>();
-        for (TransactionOutput o : tx.getOutputs()) {
-            byte[] script = o.getScriptBytes();
-            out.add(new Output(chain.scriptToAddress(script), o.getValue().value, Hex.toHex(script), opReturnText(script)));
+        for (SegwitTx.Output o : tx.outputs) {
+            byte[] script = o.script;
+            out.add(new Output(chain.scriptToAddress(script), o.value, Hex.toHex(script), opReturnText(script)));
         }
         return out;
     }
@@ -55,10 +54,19 @@ public final class ChainTxDecoder {
         return new String(script, start, len, java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    /** {@code txHex} with every unlocking script emptied: a signed TX becomes the TX that was signed. */
+    /**
+     * {@code txHex} with every unlocking script and witness emptied, serialized without
+     * witnesses: a signed TX becomes the TX that was signed.
+     */
     public static String withoutSignatures(String txHex) {
-        Transaction tx = new Transaction(FchMainNetwork.MAINNETWORK, Hex.fromHex(txHex));
-        for (TransactionInput in : tx.getInputs()) in.clearScriptBytes();
-        return Hex.toHex(tx.bitcoinSerialize());
+        return Hex.toHex(SegwitTx.parse(txHex).withoutSignatures());
+    }
+
+    /** True if every input of {@code txHex} carries a scriptSig or a witness. */
+    public static boolean allInputsSigned(String txHex) {
+        for (SegwitTx.Input in : SegwitTx.parse(txHex).inputs) {
+            if (in.scriptSig.length == 0 && in.witness.isEmpty()) return false;
+        }
+        return true;
     }
 }

@@ -1,6 +1,7 @@
 package com.fc.fc_ajdk.core.fch;
 
 import com.fc.fc_ajdk.constants.Constants;
+import com.fc.fc_ajdk.core.crypto.BtcAddress;
 import com.fc.fc_ajdk.core.crypto.CashAddr;
 import com.fc.fc_ajdk.core.crypto.KeyTools;
 
@@ -13,12 +14,19 @@ import java.util.Locale;
 /**
  * The chain a {@link RawTxInfo} spends on, from its {@code chain} field. A request without one
  * is FCH, as every request was before. FCH keeps its own code paths in {@link TxHandler}; the
- * other chains are P2PKH-only spends whose addresses are parsed and shown in their own format.
+ * other chains are single-key spends whose addresses are parsed and shown in their own format.
+ * The key's own address on a chain (the sender, its inputs, its change) is its "key address":
+ * P2PKH on FCH and BCH, native SegWit P2WPKH ({@code bc1q…}) on BTC.
  */
 public enum TxChain {
     FCH("FCH", "F", "Freecash"),
     /** Signed like FCH: forkid digest (SIGHASH_ALL|FORKID) and BCH Schnorr. CashAddr addresses. */
-    BCH("BCH", "BCH", "Bitcoin Cash");
+    BCH("BCH", "BCH", "Bitcoin Cash"),
+    /**
+     * Native SegWit spends from the key's {@code bc1q…} address, signed with the BIP143 digest
+     * and ECDSA (see {@link SegwitTx}). Pays 1…, 3… and bc1q… addresses; never bc1p….
+     */
+    BTC("BTC", "BTC", "Bitcoin");
 
     /** Wire name in {@code RawTxInfo.chain}. */
     public final String name;
@@ -51,9 +59,26 @@ public enum TxChain {
         return 0.00001; // 1 sat/byte
     }
 
-    /** Highest fee rate Safe signs, in coin per KB; 0 for no limit (FCH, as before). */
+    /** Highest fee rate Safe signs, in coin per KB (per 1000 vbytes on BTC); 0 for no limit (FCH, as before). */
     public double maxFeeRate() {
-        return this == FCH ? 0 : 0.0005; // 50 sat/byte, far above what BCH needs
+        if (this == FCH) return 0;
+        if (this == BTC) return 0.002; // 200 sat/vbyte: room for busy blocks, a cap on mistakes
+        return 0.0005; // 50 sat/byte, far above what BCH needs
+    }
+
+    /** Size of one of the key's inputs for the fee: virtual bytes on BTC (P2WPKH), bytes elsewhere. */
+    public long inputSize() {
+        return this == BTC ? 68 : 141; // BCH/FCH: P2PKH with a 65-byte Schnorr signature
+    }
+
+    /** Version, counts and locktime; on BTC also the SegWit marker and flag (half a vbyte, rounded up). */
+    public long baseSize() {
+        return this == BTC ? 11 : 10;
+    }
+
+    /** "sat/byte", or "sat/vB" on BTC where sizes are virtual. */
+    public String feeRateUnit() {
+        return this == BTC ? "sat/vB" : "sat/byte";
     }
 
     /** The output script paying {@code address}, or null if it isn't an address of this chain. */
@@ -66,6 +91,10 @@ public enum TxChain {
                 return null;
             }
         }
+        if (this == BTC) {
+            byte[] script = BtcAddress.outputScript(address);
+            return script == null ? null : new Script(script);
+        }
         CashAddr.Decoded d = CashAddr.decode(address);
         if (d == null) return null;
         return d.type == CashAddr.TYPE_P2SH
@@ -73,42 +102,57 @@ public enum TxChain {
                 : ScriptBuilder.createP2PKHOutputScript(d.hash);
     }
 
-    /** Serialized size of an output paying {@code address}: 34 for P2PKH, 32 for P2SH. */
+    /** Serialized size of an output paying {@code address}: 34 for P2PKH, 32 for P2SH, 31/43 for bc1q. */
     public long outputSize(String address) {
         if (this == FCH) return address != null && address.startsWith("3") ? 32 : 34;
+        if (this == BTC) return BtcAddress.outputSize(address);
         CashAddr.Decoded d = CashAddr.decode(address);
         return d != null && d.type == CashAddr.TYPE_P2SH ? 32 : 34;
     }
 
-    /** True if {@code address} is a pay-to-public-key-hash address of this chain. */
-    public boolean isP2pkh(String address) {
+    /** True if {@code address} is a key address of this chain: P2PKH, or P2WPKH on BTC. */
+    public boolean isKeyAddress(String address) {
         if (this == FCH) return address != null && address.startsWith("F") && KeyTools.isGoodFid(address);
+        if (this == BTC) return BtcAddress.p2wpkhHash(address) != null;
         CashAddr.Decoded d = CashAddr.decode(address);
         return d != null && d.type == CashAddr.TYPE_P2PKH;
     }
 
-    /** The P2PKH address of a 20-byte public key hash on this chain. */
+    /** The key address of a 20-byte public key hash on this chain (bc1q… on BTC). */
     public String hash160ToAddress(byte[] hash160) {
         if (this == FCH) return KeyTools.hash160ToFchAddr(hash160);
+        if (this == BTC) return BtcAddress.segwitV0(hash160);
         return CashAddr.encode(CashAddr.TYPE_P2PKH, hash160);
     }
 
-    /** The 20-byte public key hash of a P2PKH address of this chain, or null. */
-    public byte[] p2pkhHash160(String address) {
+    /** The 20-byte public key hash of a key address of this chain, or null. */
+    public byte[] keyHash160(String address) {
         if (this == FCH) {
-            if (!isP2pkh(address)) return null;
+            if (!isKeyAddress(address)) return null;
             return KeyTools.addrToHash160(address);
         }
+        if (this == BTC) return BtcAddress.p2wpkhHash(address);
         CashAddr.Decoded d = CashAddr.decode(address);
         return d != null && d.type == CashAddr.TYPE_P2PKH ? d.hash : null;
     }
 
     /**
-     * The address an output script pays on this chain (P2PKH or P2SH), or null for
-     * anything else, such as OP_RETURN.
+     * The public key hash of any single-key address of this chain: the key address, and on BTC
+     * also a classic 1… address. Used to mark outputs that go back to the sender's key.
+     */
+    public byte[] anyKeyHash160(String address) {
+        byte[] h = keyHash160(address);
+        if (h == null && this == BTC) h = BtcAddress.p2pkhHash(address);
+        return h;
+    }
+
+    /**
+     * The address an output script pays on this chain (P2PKH or P2SH; on BTC also bc1q…),
+     * or null for anything else, such as OP_RETURN.
      */
     public String scriptToAddress(byte[] script) {
         if (script == null) return null;
+        if (this == BTC) return BtcAddress.fromScript(script);
         if (script.length == 25 && (script[0] & 0xff) == 0x76 && (script[1] & 0xff) == 0xa9
                 && script[2] == 20 && (script[23] & 0xff) == 0x88 && (script[24] & 0xff) == 0xac) {
             byte[] h = new byte[20];

@@ -724,7 +724,6 @@
     <string name="chain_address">地址</string>
     <string name="change_mark">找零，退回发送者</string>
     <string name="data_output">数据（OP_RETURN）</string>
-    <string name="fee_rate_sat">%1$s 聪/字节</string>
     <string name="cannot_sign_reason">无法签名：%1$s</string>
     <string name="chain_unknown">Safe 不支持签名这条链的交易（%1$s）</string>
     <string name="chain_no_input">请求中没有输入</string>

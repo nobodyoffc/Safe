@@ -229,7 +229,8 @@ public class SignTxActivity extends BaseCryptoActivity {
     private boolean signsWhatWasShown(String signedHex) {
         if (signedHex == null || !Hex.isHexString(signedHex)) return false;
         try {
-            return ChainTxDecoder.withoutSignatures(signedHex).equalsIgnoreCase(rawTx);
+            return ChainTxDecoder.withoutSignatures(signedHex).equalsIgnoreCase(rawTx)
+                    && ChainTxDecoder.allInputsSigned(signedHex);
         } catch (Exception e) {
             TimberLogger.e(TAG, "Signed TX check failed: " + e.getMessage());
             return false;
@@ -257,7 +258,7 @@ public class SignTxActivity extends BaseCryptoActivity {
                 continue;
             }
             String line = address + "\n" + ChainTx.coins(out.value) + " " + chain.unit;
-            if (java.util.Arrays.equals(chain.p2pkhHash160(address), chain.p2pkhHash160(rawTxInfo.getSender()))) {
+            if (java.util.Arrays.equals(chain.anyKeyHash160(address), chain.keyHash160(rawTxInfo.getSender()))) {
                 line += "  (" + getString(R.string.change_mark) + ")";
             }
             addTextLine(line);
@@ -278,8 +279,8 @@ public class SignTxActivity extends BaseCryptoActivity {
         for (ChainTxDecoder.Output out : outputs) payingSum += out.value;
         long fee = spendingSum - payingSum;
         String rate = rawTxInfo.getFeeRate() != null
-                ? getString(R.string.fee_rate_sat, java.math.BigDecimal.valueOf(rawTxInfo.getFeeRate())
-                        .movePointRight(5).stripTrailingZeros().toPlainString()) // coin/KB -> sat/byte
+                ? java.math.BigDecimal.valueOf(rawTxInfo.getFeeRate())
+                        .movePointRight(5).stripTrailingZeros().toPlainString() + " " + chain.feeRateUnit() // coin/KB -> sat/byte
                 : "";
         addTextLine(getString(R.string.fee) + ": " + ChainTx.coins(fee) + " " + chain.unit
                 + " (" + fee + " sat" + (rate.isEmpty() ? "" : ", " + rate) + ")");

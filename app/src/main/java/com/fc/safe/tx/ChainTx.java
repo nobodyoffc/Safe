@@ -47,12 +47,12 @@ public final class ChainTx {
         if (problem != null) return context.getString(R.string.cannot_sign_reason, problemText(context, problem, chain));
 
         String sender = senderAddress(rawTxInfo);
-        byte[] hash160 = chain.p2pkhHash160(sender);
+        byte[] hash160 = chain.keyHash160(sender);
         if (hash160 == null) {
             return context.getString(R.string.cannot_sign_reason, context.getString(R.string.chain_bad_sender, chain.name));
         }
         for (Cash in : rawTxInfo.getInputs()) {
-            if (in.getOwner() != null && !Arrays.equals(hash160, chain.p2pkhHash160(in.getOwner()))) {
+            if (in.getOwner() != null && !Arrays.equals(hash160, chain.keyHash160(in.getOwner()))) {
                 return context.getString(R.string.cannot_sign_reason, context.getString(R.string.chain_mixed_senders));
             }
         }

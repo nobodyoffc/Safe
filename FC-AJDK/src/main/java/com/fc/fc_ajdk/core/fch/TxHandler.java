@@ -311,8 +311,14 @@ public class TxHandler {
                     || in.getBirthTxId() == null || !in.getBirthTxId().matches("[0-9a-fA-F]{64}")) {
                 return ChainProblem.BAD_INPUT;
             }
-            if (in.getOwner() != null && !chain.isP2pkh(in.getOwner())) return ChainProblem.BAD_INPUT;
+            if (in.getOwner() != null && !chain.isKeyAddress(in.getOwner())) return ChainProblem.BAD_INPUT;
+            // BTC is signed as P2WPKH: each input must say it is a bc1q coin.
+            if (chain == TxChain.BTC && in.getOwner() == null) return ChainProblem.BAD_INPUT;
             totalIn += in.getValue();
+        }
+
+        if (chain == TxChain.BTC && rawTxInfo.getOpReturn() != null && !rawTxInfo.getOpReturn().isEmpty()) {
+            return ChainProblem.SCRIPT_OUTPUT;
         }
 
         long totalOut = 0;
@@ -329,7 +335,7 @@ public class TxHandler {
 
         String changeTo = rawTxInfo.getChangeTo() != null ? rawTxInfo.getChangeTo()
                 : rawTxInfo.getSender() != null ? rawTxInfo.getSender() : inputs.get(0).getOwner();
-        if (changeTo == null || !chain.isP2pkh(changeTo)) return ChainProblem.BAD_CHANGE_ADDRESS;
+        if (changeTo == null || !chain.isKeyAddress(changeTo)) return ChainProblem.BAD_CHANGE_ADDRESS;
 
         Double feeRate = rawTxInfo.getFeeRate();
         if (feeRate != null && feeRate > 0) {
@@ -345,9 +351,11 @@ public class TxHandler {
         // Get fee rate, use default if not set
         double feeRate = (rawTxInfo.getFeeRate() != null && rawTxInfo.getFeeRate() > 0)
             ? rawTxInfo.getFeeRate() : DEFAULT_FEE_RATE;
-        long feeRateLong = (long) (feeRate / 1000 * COIN_TO_SATOSHI);
         TxChain chain = TxChain.of(rawTxInfo.getChain());
         if (chain == null) return new FeeResult(null, null, null);
+        // Rounded on other chains: truncating turns e.g. 0.00007 coin/KB into 6 sat/byte, not 7.
+        long feeRateLong = chain == TxChain.FCH ? (long) (feeRate / 1000 * COIN_TO_SATOSHI)
+                : Math.round(feeRate / 1000 * COIN_TO_SATOSHI);
         long dust = chain.dust();
 
         // Process outputs to determine P2SH outputs and build opReturn
@@ -436,13 +444,13 @@ public class TxHandler {
                     totalInputSize += calculateP2SHInputSize(p2SH);
                 }
             } else {
-                // Regular P2PKH input: ~141 bytes
-                totalInputSize += 141;
+                // Regular P2PKH input: ~141 bytes; BTC P2WPKH: 68 vbytes
+                totalInputSize += chain != TxChain.FCH ? chain.inputSize() : 141;
             }
         }
 
         // Calculate total transaction size
-        long baseLength = 10; // Version(4) + input count(1) + output count(1) + locktime(4)
+        long baseLength = chain.baseSize(); // Version(4) + input count(1) + output count(1) + locktime(4) [+ SegWit marker]
 
         // CRITICAL FIX: Determine change output size based on changeTo address type
         // P2PKH (1xxx/Fxxx): 8 (value) + 1 (scriptLen) + 25 (P2PKH script) = 34 bytes
@@ -718,7 +726,25 @@ public class TxHandler {
     public String signTx(RawTxInfo rawTxInfo, byte[] prikey){
         Transaction transaction = createTx(rawTxInfo, FchMainNetwork.MAINNETWORK);
         if(transaction==null)return null;
+        if (TxChain.of(rawTxInfo.getChain()) == TxChain.BTC) return signBtc(rawTxInfo, prikey, transaction);
         return signTx(prikey, transaction, rawTxInfo.getInputs());
+    }
+
+    /**
+     * BTC: every input is a P2WPKH coin of the key (checkChainRequest and the sender check made
+     * sure), signed with the BIP143 digest over the input values in the request.
+     */
+    private String signBtc(RawTxInfo rawTxInfo, byte[] prikey, Transaction transaction) {
+        if (prikey == null) return null;
+        List<Cash> inputs = rawTxInfo.getInputs();
+        long[] amounts = new long[inputs.size()];
+        for (int i = 0; i < amounts.length; i++) amounts[i] = inputs.get(i).getValue();
+        try {
+            return SegwitTx.signP2wpkh(transaction.bitcoinSerialize(), amounts, prikey);
+        } catch (Exception e) {
+            TimberLogger.e(TAG, "BTC signing failed: " + e.getMessage());
+            return null;
+        }
     }
 
     /**
