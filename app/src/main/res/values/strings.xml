@@ -770,7 +770,7 @@
     <string name="chain_fee_too_low">the fee rate is below the network minimum</string>
     <string name="chain_fee_too_high">the fee rate is above Safe\'s limit for %1$s</string>
     <string name="chain_not_enough">the inputs don\'t cover the outputs</string>
-    <string name="chain_prev_tx_missing">a classic 1… input comes without its previous transaction</string>
+    <string name="chain_prev_tx_missing">an input comes without its previous transaction (classic 1… BTC and DOGE coins need it)</string>
     <string name="chain_prev_tx_mismatch">a previous transaction doesn\'t match its input (txid, index, amount or address)</string>
     <string name="chain_bad_sender">the sender is not a valid %1$s address</string>
     <string name="chain_mixed_senders">all inputs must belong to the sender</string>

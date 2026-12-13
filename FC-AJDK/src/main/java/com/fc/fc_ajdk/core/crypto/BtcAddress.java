@@ -152,7 +152,7 @@ public final class BtcAddress {
         return out.toByteArray();
     }
 
-    private static byte[] p2pkh(byte[] hash) {
+    static byte[] p2pkh(byte[] hash) {
         byte[] s = new byte[25];
         s[0] = 0x76;
         s[1] = (byte) 0xa9;
@@ -163,7 +163,7 @@ public final class BtcAddress {
         return s;
     }
 
-    private static byte[] p2sh(byte[] hash) {
+    static byte[] p2sh(byte[] hash) {
         byte[] s = new byte[23];
         s[0] = (byte) 0xa9;
         s[1] = 20;

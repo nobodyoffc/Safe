@@ -282,7 +282,7 @@ public class SignTxActivity extends BaseCryptoActivity {
             spendingSum += cash.getValue();
             String outpoint = cash.getBirthTxId() + ":" + cash.getBirthIndex();
             // BTC: say which coins are on the classic 1… address (checked against their previous TX).
-            if (chain.isLegacyInput(cash.getOwner())) outpoint += "\n" + cash.getOwner();
+            if (chain == TxChain.BTC && chain.isLegacyInput(cash.getOwner())) outpoint += "\n" + cash.getOwner();
             addCashLine(outpoint, ChainTx.coins(cash.getValue()) + " " + chain.unit);
         }
         addTextLine(getString(R.string.sum) + ": " + ChainTx.coins(spendingSum) + " " + chain.unit);

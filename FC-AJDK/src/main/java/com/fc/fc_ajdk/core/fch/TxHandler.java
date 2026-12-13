@@ -287,9 +287,9 @@ public class TxHandler {
     public enum ChainProblem {
         UNKNOWN_CHAIN, NO_INPUT, MULTISIG, SCRIPT_INPUT, SCRIPT_OUTPUT, BAD_INPUT, BAD_OUTPUT_ADDRESS,
         DUST_OUTPUT, BAD_CHANGE_ADDRESS, FEE_TOO_LOW, FEE_TOO_HIGH, NOT_ENOUGH,
-        /** BTC: a classic input without its previous TX. */
+        /** BTC classic or DOGE: an input without its previous TX. */
         PREV_TX_MISSING,
-        /** BTC: a previous TX that isn't the input's: other txid, index, value or script. */
+        /** BTC classic or DOGE: a previous TX that isn't the input's: other txid, index, value or script. */
         PREV_TX_MISMATCH
     }
 
@@ -315,11 +315,12 @@ public class TxHandler {
                     || in.getBirthTxId() == null || !in.getBirthTxId().matches("[0-9a-fA-F]{64}")) {
                 return ChainProblem.BAD_INPUT;
             }
-            if (chain == TxChain.BTC) {
-                // Each input must say what it is: the key's bc1q… coin, or its classic 1… coin.
+            if (chain == TxChain.BTC || chain == TxChain.DOGE) {
+                // Each input must say what it is: on BTC the key's bc1q… coin or its classic 1…
+                // coin, on DOGE its D… coin; a legacy-signed one comes with its previous TX.
                 if (in.getOwner() == null || chain.anyKeyHash160(in.getOwner()) == null) return ChainProblem.BAD_INPUT;
                 if (chain.isLegacyInput(in.getOwner())) {
-                    ChainProblem p = checkPrevTx(in, rawTxInfo.getPrevTxs());
+                    ChainProblem p = checkPrevTx(chain, in, rawTxInfo.getPrevTxs());
                     if (p != null) return p;
                 }
             } else if (in.getOwner() != null && !chain.isKeyAddress(in.getOwner())) {
@@ -328,7 +329,7 @@ public class TxHandler {
             totalIn += in.getValue();
         }
 
-        if (chain == TxChain.BTC && rawTxInfo.getOpReturn() != null && !rawTxInfo.getOpReturn().isEmpty()) {
+        if ((chain == TxChain.BTC || chain == TxChain.DOGE) && rawTxInfo.getOpReturn() != null && !rawTxInfo.getOpReturn().isEmpty()) {
             return ChainProblem.SCRIPT_OUTPUT;
         }
 
@@ -358,10 +359,11 @@ public class TxHandler {
     }
 
     /**
-     * BTC classic input: its previous TX must hash to the input's txid, and its output at the
-     * input's index must hold exactly the input's value, paid to the input's 1… address.
+     * A legacy-signed input (BTC classic, DOGE): its previous TX must hash to the input's txid,
+     * and its output at the input's index must hold exactly the input's value, paid to the
+     * input's address.
      */
-    static ChainProblem checkPrevTx(Cash in, Map<String, String> prevTxs) {
+    static ChainProblem checkPrevTx(TxChain chain, Cash in, Map<String, String> prevTxs) {
         String hex = null;
         if (prevTxs != null) {
             for (Map.Entry<String, String> e : prevTxs.entrySet()) {
@@ -380,8 +382,8 @@ public class TxHandler {
         if (index >= prev.outputs.size()) return ChainProblem.PREV_TX_MISMATCH;
         SegwitTx.Output out = prev.outputs.get(index);
         if (out.value != in.getValue()) return ChainProblem.PREV_TX_MISMATCH;
-        byte[] want = com.fc.fc_ajdk.core.crypto.BtcAddress.outputScript(in.getOwner());
-        if (want == null || !java.util.Arrays.equals(want, out.script)) return ChainProblem.PREV_TX_MISMATCH;
+        org.bitcoinj.script.Script want = chain.outputScript(in.getOwner());
+        if (want == null || !java.util.Arrays.equals(want.getProgram(), out.script)) return ChainProblem.PREV_TX_MISMATCH;
         return null;
     }
 
@@ -765,16 +767,17 @@ public class TxHandler {
     public String signTx(RawTxInfo rawTxInfo, byte[] prikey){
         Transaction transaction = createTx(rawTxInfo, FchMainNetwork.MAINNETWORK);
         if(transaction==null)return null;
-        if (TxChain.of(rawTxInfo.getChain()) == TxChain.BTC) return signBtc(rawTxInfo, prikey, transaction);
+        TxChain chain = TxChain.of(rawTxInfo.getChain());
+        if (chain == TxChain.BTC || chain == TxChain.DOGE) return signEcdsa(chain, rawTxInfo, prikey, transaction);
         return signTx(prikey, transaction, rawTxInfo.getInputs());
     }
 
     /**
-     * BTC: every input is a coin of the key (checkChainRequest and the sender check made sure):
-     * bc1q… inputs signed with the BIP143 digest over the request's values, classic 1… inputs
-     * with the legacy digest, their values checked against the previous TXs.
+     * BTC and DOGE: every input is a coin of the key (checkChainRequest and the sender check made
+     * sure): bc1q… inputs signed with the BIP143 digest over the request's values; classic 1…
+     * and DOGE inputs with the legacy digest, their values checked against the previous TXs.
      */
-    private String signBtc(RawTxInfo rawTxInfo, byte[] prikey, Transaction transaction) {
+    private String signEcdsa(TxChain chain, RawTxInfo rawTxInfo, byte[] prikey, Transaction transaction) {
         if (prikey == null) return null;
         List<Cash> inputs = rawTxInfo.getInputs();
         long[] amounts = new long[inputs.size()];
@@ -782,17 +785,17 @@ public class TxHandler {
         byte[] keyHash = ECKey.fromPrivate(prikey).getPubKeyHash();
         for (int i = 0; i < amounts.length; i++) {
             Cash in = inputs.get(i);
-            if (!java.util.Arrays.equals(keyHash, TxChain.BTC.anyKeyHash160(in.getOwner()))) {
-                TimberLogger.e(TAG, "BTC input " + i + " is not this key's");
+            if (!java.util.Arrays.equals(keyHash, chain.anyKeyHash160(in.getOwner()))) {
+                TimberLogger.e(TAG, chain.name + " input " + i + " is not this key's");
                 return null;
             }
             amounts[i] = in.getValue();
-            legacy[i] = TxChain.BTC.isLegacyInput(in.getOwner());
+            legacy[i] = chain.isLegacyInput(in.getOwner());
         }
         try {
             return SegwitTx.signBtc(transaction.bitcoinSerialize(), amounts, legacy, prikey);
         } catch (Exception e) {
-            TimberLogger.e(TAG, "BTC signing failed: " + e.getMessage());
+            TimberLogger.e(TAG, chain.name + " signing failed: " + e.getMessage());
             return null;
         }
     }

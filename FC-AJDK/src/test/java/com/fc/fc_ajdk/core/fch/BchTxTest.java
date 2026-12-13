@@ -79,7 +79,7 @@ class BchTxTest {
         assertEquals(TxChain.FCH, TxChain.of(null));
         assertEquals(TxChain.FCH, TxChain.of(""));
         assertEquals(TxChain.BCH, TxChain.of("bch"));
-        assertNull(TxChain.of("DOGE"));
+        assertNull(TxChain.of("ETH")); // not signed yet
     }
 
     @Test

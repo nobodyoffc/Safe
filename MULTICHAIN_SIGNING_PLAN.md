@@ -189,16 +189,15 @@ Decided 2026-12-13:
 - [x] Review screen (non-FCH chains): each payment on a highlighted card, amount large and
       the whole address; the request's outputs are payments even when they pay the sender,
       only the output after them going back to the sender is change. FCH keeps its cards.
-- [ ] `prevTx` verification for DOGE (same rule), with tests for a wrong txid, wrong
-      index, or a value that doesn't match.
-- [ ] Legacy digest + ECDSA (low-S, DER, `SIGHASH_ALL = 0x01`), via freecashj
-      `hashForSignature(..., useForkId=false)`.
-- [ ] Size estimate for ECDSA signatures (~72 B DER + 1 hashtype, ~148 B/input),
-      not the Schnorr 64 B used for FCH.
-- [ ] Chain params: BTC (`0x00`, dust 546 sat), DOGE (`0x1e`, min fee
-      0.01 DOGE/KB, dust 0.01 DOGE). Recheck current DOGE relay policy.
-- [ ] Test vectors: BTC and DOGE TXs verified against Bitcoin Core / Dogecoin
-      Core `testmempoolaccept` (regtest) or known mainnet TXs.
+- [x] DOGE (built 2026-12-13, tested on device with a real send): `TxChain.DOGE` (D… P2PKH key address,
+      pays D… and P2SH; dust 0.01 DOGE; fee 0.01–0.1 DOGE/KB, i.e. 1000–10000 koinu/byte;
+      148 B per input; no OP_RETURN), `DogeAddress` codec. Every input is legacy-signed, so
+      every input needs its previous TX (`PREV_TX_MISSING` / `PREV_TX_MISMATCH`, same check
+      as BTC classic inputs). Signing reuses the BTC ECDSA path (legacy digest, low-S DER,
+      `SIGHASH_ALL`, TX version 2). `DogeTxTest`: Safe's signed TX is byte-identical to
+      MyCoins' `buildDogeTransaction`, each signature verifies, plus refusals. MyCoins:
+      DOGE in `SAFE_SIGNABLE`, prevTxs for every input (`needsPrevTx`), fee floor 1000.
+      A BlockCypher raw DOGE TX hashes back to its txid (checked live, public block).
 
 ### Phase 3: Safe, ETH and USDT
 
