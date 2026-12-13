@@ -3,6 +3,9 @@ package com.fc.safe.tx;
 import android.content.Context;
 
 import com.fc.fc_ajdk.core.crypto.KeyTools;
+import com.fc.fc_ajdk.core.eth.EthAddress;
+import com.fc.fc_ajdk.core.eth.EthTx;
+import com.fc.fc_ajdk.utils.Hex;
 import com.fc.fc_ajdk.core.fch.RawTxInfo;
 import com.fc.fc_ajdk.core.fch.TxChain;
 import com.fc.fc_ajdk.core.fch.TxHandler;
@@ -28,6 +31,63 @@ public final class ChainTx {
         return rawTxInfo != null && TxChain.of(rawTxInfo.getChain()) != TxChain.FCH;
     }
 
+    /** True for an Ethereum request: ETH, USDT or USDC, all ETH TXs. */
+    public static boolean isEth(RawTxInfo rawTxInfo) {
+        return rawTxInfo != null && EthTx.CHAIN.equalsIgnoreCase(rawTxInfo.getChain());
+    }
+
+    /** The request's unsigned EIP-1559 TX, or null if it hasn't one Safe can read. */
+    public static EthTx ethTx(RawTxInfo rawTxInfo) {
+        try {
+            return EthTx.parseUnsigned(rawTxInfo.getUnsignedTx());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * ETH: checks the unsigned TX and finds the Safe key whose ETH address is the sender (an
+     * ETH address is a hash of the public key, so each key's address is worked out and compared).
+     */
+    private static String prepareEth(Context context, RawTxInfo rawTxInfo) {
+        EthTx tx = ethTx(rawTxInfo);
+        if (tx == null) return context.getString(R.string.cannot_sign_reason, context.getString(R.string.eth_bad_tx));
+        EthTx.Problem problem = tx.check();
+        if (problem != null) return context.getString(R.string.cannot_sign_reason, ethProblemText(context, problem));
+        byte[] sender = EthAddress.parse(rawTxInfo.getSender());
+        if (sender == null) {
+            return context.getString(R.string.cannot_sign_reason, context.getString(R.string.chain_bad_sender, EthTx.CHAIN));
+        }
+        for (KeyInfo k : KeyInfoManager.getInstance(context).getAllKeyInfoList()) {
+            if (k.getPrikeyCipher() == null || k.getPrikeyCipher().isEmpty() || k.getPubkey() == null) continue;
+            try {
+                if (Arrays.equals(sender, EthAddress.fromPubkey(Hex.fromHex(k.getPubkey())))) {
+                    rawTxInfo.setSender(EthAddress.checksum(sender));
+                    rawTxInfo.setSenderInfo(k);
+                    return null;
+                }
+            } catch (Exception ignored) {
+                // a key whose public key doesn't parse is not this sender
+            }
+        }
+        return context.getString(R.string.cannot_sign_reason,
+                context.getString(R.string.chain_no_key, EthAddress.checksum(sender)));
+    }
+
+    public static String ethProblemText(Context context, EthTx.Problem problem) {
+        switch (problem) {
+            case WRONG_CHAIN: return context.getString(R.string.eth_wrong_chain);
+            case ACCESS_LIST: return context.getString(R.string.eth_access_list);
+            case NO_RECIPIENT: return context.getString(R.string.eth_no_recipient);
+            case ZERO_AMOUNT: return context.getString(R.string.eth_zero_amount);
+            case UNKNOWN_CALL: return context.getString(R.string.eth_unknown_call);
+            case GAS_LIMIT: return context.getString(R.string.eth_gas_limit_bad);
+            case BAD_FEE: return context.getString(R.string.eth_bad_fee);
+            case FEE_TOO_HIGH: return context.getString(R.string.eth_fee_too_high);
+            default: return context.getString(R.string.eth_bad_tx);
+        }
+    }
+
     /** The sender address: {@code sender}, else the first input's owner. */
     public static String senderAddress(RawTxInfo rawTxInfo) {
         if (rawTxInfo.getSender() != null && !rawTxInfo.getSender().isEmpty()) return rawTxInfo.getSender();
@@ -40,6 +100,7 @@ public final class ChainTx {
      * signed, else the message to show.
      */
     public static String prepare(Context context, RawTxInfo rawTxInfo) {
+        if (isEth(rawTxInfo)) return prepareEth(context, rawTxInfo);
         TxChain chain = TxChain.of(rawTxInfo.getChain());
         if (chain == null) return context.getString(R.string.chain_unknown, rawTxInfo.getChain());
 

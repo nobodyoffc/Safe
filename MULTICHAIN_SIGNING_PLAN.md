@@ -201,13 +201,22 @@ Decided 2026-12-13:
 
 ### Phase 3: Safe, ETH and USDT
 
-- [ ] RLP decode/encode, keccak256 (Bouncy Castle `KeccakDigest`), EIP-55.
-- [ ] ECDSA with recovery id, low-S normalisation.
-- [ ] Decoder + confirmation screen: to, ETH value, or USDT recipient and amount;
-      nonce; max fee in ETH.
-- [ ] Refuse anything outside the v1 whitelist (rule 5).
-- [ ] Tests: EIP-1559 vectors (e.g. from ethereum/tests or ethers.js), plus a USDT
-      transfer and a USDC transfer round-trip with MyCoins' `rlp.ts`.
+- [x] ETH, USDT, USDC (tested on device 2026-12-13 with real ETH, USDC and USDT sends). Request
+      `{"ver":"2","chain":"ETH","sender":"0x…","unsignedTx":"02…"}` (`RawTxInfo.unsignedTx`).
+      Safe (`core/eth`): strict `Rlp`, `EthAddress` (EIP-55), `EthTx` reads every shown field
+      from the unsigned bytes and signs keccak256 (RFC 6979, low-S, yParity by recovery).
+      Accepted: chain ID 1, empty access list, either an ETH transfer (no data, value > 0,
+      gas 21000–100000) or `transfer(address,uint256)` to USDT/USDC with value 0 (gas
+      21000–200000); priority ≤ max fee; gasLimit × maxFeePerGas ≤ 0.05 ETH. Anything else
+      (approve, other contracts, contract creation, zero amount or zero address) is refused.
+      The key is found by comparing each Safe key's ETH address with the sender. Review
+      screen highlights recipient and amount (the token transfer's, for USDT/USDC) and shows
+      token contract, nonce, gas limit, fees and the max network fee. After signing, Safe
+      checks the result is the shown TX and recovers to the sender. `EthTxTest`: Safe's
+      signed ETH and USDT TXs are byte-identical to MyCoins' signer (yParity 0 and 1).
+      MyCoins (`eth/offline-eth.ts`): builds the request with a fresh nonce ('pending') and
+      gas, checks the balance covers amount and max gas, checks Safe's reply is the same TX
+      signed by the sender, then broadcasts.
 
 ### Phase 4: MyCoins Android, online side — FCH and BCH built 2026-12-13, awaiting user test
 

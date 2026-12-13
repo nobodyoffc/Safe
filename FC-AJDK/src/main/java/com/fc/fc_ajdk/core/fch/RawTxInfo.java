@@ -40,6 +40,8 @@ public class RawTxInfo extends FcEntity {
      * commit to the amount, so Safe reads each input's value and script from here.
      */
     private Map<String, String> prevTxs;
+    /** ETH (chain "ETH", USDT and USDC too): the unsigned EIP-1559 TX hex Safe signs (see EthTx). */
+    private String unsignedTx;
 
     public RawTxInfo() {
         this.inputs = new ArrayList<>();
@@ -412,6 +414,14 @@ public class RawTxInfo extends FcEntity {
 
     public void setPrevTxs(Map<String, String> prevTxs) {
         this.prevTxs = prevTxs;
+    }
+
+    public String getUnsignedTx() {
+        return unsignedTx;
+    }
+
+    public void setUnsignedTx(String unsignedTx) {
+        this.unsignedTx = unsignedTx;
     }
 
 }

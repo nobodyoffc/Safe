@@ -744,4 +744,20 @@
     <string name="chain_no_key">Safe 中没有 %1$s 的私钥</string>
     <string name="pubkey_qr">公钥二维码，用于 MyCoins 等观察钱包</string>
     <string name="scan_next_part">已加入一部分，请扫描下一个码。</string>
+    <string name="eth_bad_tx">这不是 Safe 能读取的以太坊 EIP-1559 交易</string>
+    <string name="eth_wrong_chain">交易不属于以太坊主网（链 ID 1）</string>
+    <string name="eth_access_list">交易带有访问列表</string>
+    <string name="eth_no_recipient">交易没有有效的收款方</string>
+    <string name="eth_zero_amount">金额为 0</string>
+    <string name="eth_unknown_call">它调用了合约：Safe 只签名 ETH 转账和 USDT、USDC 转账</string>
+    <string name="eth_gas_limit_bad">Gas 上限超出 Safe 签名的范围</string>
+    <string name="eth_bad_fee">Gas 价格无效</string>
+    <string name="eth_fee_too_high">网络手续费可能超过 0.05 ETH，即 Safe 的上限</string>
+    <string name="eth_token_contract">代币合约</string>
+    <string name="eth_nonce">Nonce</string>
+    <string name="eth_gas_limit">Gas 上限</string>
+    <string name="eth_max_fee_per_gas">每单位 Gas 最高费用</string>
+    <string name="eth_priority_fee">每单位 Gas 优先费</string>
+    <string name="eth_max_network_fee">最高网络手续费</string>
+    <string name="copy_not_taken">手机没有接收这次复制。请再点一次复制，或扫描二维码。</string>
 </resources>

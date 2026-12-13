@@ -777,4 +777,20 @@
     <string name="chain_no_key">no private key in Safe for %1$s</string>
     <string name="pubkey_qr">Public key QR, for watch-only wallets such as MyCoins</string>
     <string name="scan_next_part">Part added. Scan the next code.</string>
+    <string name="eth_bad_tx">this isn\'t an Ethereum EIP-1559 transaction Safe can read</string>
+    <string name="eth_wrong_chain">the transaction is not for Ethereum mainnet (chain ID 1)</string>
+    <string name="eth_access_list">the transaction has an access list</string>
+    <string name="eth_no_recipient">the transaction has no valid recipient</string>
+    <string name="eth_zero_amount">the amount is 0</string>
+    <string name="eth_unknown_call">it calls a contract: Safe signs only ETH transfers and USDT or USDC transfers</string>
+    <string name="eth_gas_limit_bad">the gas limit is outside what Safe signs</string>
+    <string name="eth_bad_fee">the gas price is not valid</string>
+    <string name="eth_fee_too_high">the network fee can exceed 0.05 ETH, Safe\'s limit</string>
+    <string name="eth_token_contract">Token contract</string>
+    <string name="eth_nonce">Nonce</string>
+    <string name="eth_gas_limit">Gas limit</string>
+    <string name="eth_max_fee_per_gas">Max fee per gas</string>
+    <string name="eth_priority_fee">Priority fee per gas</string>
+    <string name="eth_max_network_fee">Max network fee</string>
+    <string name="copy_not_taken">The phone didn\'t take the copy. Tap Copy again, or scan the QR code.</string>
 </resources>

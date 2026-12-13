@@ -14,6 +14,8 @@ import android.app.AlertDialog;
 
 import com.fc.fc_ajdk.core.fch.RawTxInfo;
 import com.fc.fc_ajdk.core.fch.TxChain;
+import com.fc.fc_ajdk.core.eth.EthAddress;
+import com.fc.fc_ajdk.core.eth.EthTx;
 import com.fc.fc_ajdk.core.fch.TxHandler;
 import com.fc.fc_ajdk.core.fch.ChainTxDecoder;
 import com.fc.fc_ajdk.data.fchData.TxInfo;
@@ -23,6 +25,7 @@ import com.fc.fc_ajdk.data.fcData.KeyInfo;
 import com.fc.fc_ajdk.feature.avatar.AvatarMaker;
 import com.fc.fc_ajdk.utils.FchUtils;
 import com.fc.fc_ajdk.utils.Hex;
+import java.util.Arrays;
 import com.fc.fc_ajdk.utils.StringUtils;
 import com.fc.fc_ajdk.utils.TimberLogger;
 import com.fc.safe.SafeApplication;
@@ -62,6 +65,8 @@ public class SignTxActivity extends BaseCryptoActivity {
     private boolean isSigned;
     /** The chain the request spends on; FCH for every request made before chains were added. */
     private TxChain chain = TxChain.FCH;
+    /** An ETH request (ETH, USDT or USDC): the unsigned TX on screen; null for UTXO chains. */
+    private EthTx ethTx;
 
     public static final String EXTRA_TX_INFO_JSON = "extra_tx_info_json";
 
@@ -97,6 +102,11 @@ public class SignTxActivity extends BaseCryptoActivity {
         if(rawTxInfo == null){
             Toast.makeText(this, getString(R.string.the_tx_is_empty), SafeApplication.TOAST_LASTING).show();
             finish();
+            return;
+        }
+
+        if (ChainTx.isEth(rawTxInfo)) {
+            initEth();
             return;
         }
 
@@ -178,15 +188,19 @@ public class SignTxActivity extends BaseCryptoActivity {
             }
             byte[] priKey = senderKeyInfo.decryptPrikey(ConfigureManager.getInstance().getSymkey());
             if (priKey != null) {
-                signedTx = new TxHandler().signTx(rawTxInfo, priKey);
-                if (chain != TxChain.FCH && !signsWhatWasShown(signedTx)) signedTx = null;
+                if (ethTx != null) {
+                    signedTx = signEth(priKey);
+                } else {
+                    signedTx = new TxHandler().signTx(rawTxInfo, priKey);
+                    if (chain != TxChain.FCH && !signsWhatWasShown(signedTx)) signedTx = null;
+                }
                 if (Hex.isHexString(signedTx)) {
                     Toast.makeText(this, getString(R.string.signed_you_can_broadcast_it), SafeApplication.TOAST_LASTING).show();
                     isSigned = true;
                     updateButtonTexts();
                     
                     // Update cash database after successful signing. Safe keeps FCH cashes only.
-                    if (chain == TxChain.FCH) updateCashDB(signedTx, txInfo);
+                    if (ethTx == null && chain == TxChain.FCH) updateCashDB(signedTx, txInfo);
                     
                 } else {
                     Toast.makeText(this, getString(R.string.failed_to_sign_transaction), SafeApplication.TOAST_LASTING).show();
@@ -214,10 +228,27 @@ public class SignTxActivity extends BaseCryptoActivity {
 
     @Override
     protected void copyToClipboard(String text, String label) {
+        // Read back, and write once more if the phone kept the old content (seen on HyperOS).
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        ClipData clip = ClipData.newPlainText(label, text);
-        clipboard.setPrimaryClip(clip);
-        showToast(getString(R.string.copied_to_clipboard));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, text));
+            if (clipboardHolds(clipboard, text)) {
+                showToast(getString(R.string.copied_to_clipboard));
+                return;
+            }
+        }
+        showToast(getString(R.string.copy_not_taken));
+    }
+
+    private static boolean clipboardHolds(ClipboardManager clipboard, String text) {
+        try {
+            ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return false;
+            CharSequence held = clip.getItemAt(0).getText();
+            return held != null && text.equals(held.toString());
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @Override
@@ -237,9 +268,74 @@ public class SignTxActivity extends BaseCryptoActivity {
         }
     }
 
+    /**
+     * ETH, USDT or USDC: everything shown is read from the unsigned EIP-1559 TX that is signed.
+     * The payment (recipient and amount; for a token, the transfer inside the call) is highlighted.
+     */
+    private void initEth() {
+        ethTx = ChainTx.ethTx(rawTxInfo);
+        String error = null;
+        if (ethTx == null) {
+            error = getString(R.string.cannot_sign_reason, getString(R.string.eth_bad_tx));
+        } else {
+            EthTx.Problem problem = ethTx.check();
+            if (problem != null) error = getString(R.string.cannot_sign_reason, ChainTx.ethProblemText(this, problem));
+        }
+        senderKeyInfo = rawTxInfo.getSenderInfo();
+        byte[] sender = EthAddress.parse(rawTxInfo.getSender());
+        if (error == null && (senderKeyInfo == null || sender == null || senderKeyInfo.getPubkey() == null
+                || !Arrays.equals(sender, EthAddress.fromPubkey(Hex.fromHex(senderKeyInfo.getPubkey()))))) {
+            error = getString(R.string.cannot_sign_reason, getString(R.string.chain_bad_sender, EthTx.CHAIN));
+        }
+        if (error != null) {
+            Toast.makeText(this, error, SafeApplication.TOAST_LASTING).show();
+            finish();
+            return;
+        }
+
+        fragmentContainer = findViewById(R.id.fragmentContainer);
+        buttonContainer = findViewById(R.id.buttonContainer);
+        makeQrButton = findViewById(R.id.makeQrButton);
+        copyButton = findViewById(R.id.copyButton);
+        signButton = findViewById(R.id.signButton);
+
+        addBanner(getString(R.string.chain_banner, "ETH · Ethereum"));
+        setupSender();
+        addTextLine(getString(R.string.chain_address) + ": " + EthAddress.checksum(sender));
+        addLabel(getString(R.string.send_to) + ":");
+        addPaymentHighlight(EthAddress.checksum(ethTx.recipient()), ethTx.amountText(), null);
+        EthTx.Token token = ethTx.token();
+        if (token != null) {
+            addTextLine(getString(R.string.eth_token_contract) + ": " + token.symbol + " " + EthAddress.checksum(token.contract));
+        }
+        addTextLine(getString(R.string.eth_nonce) + ": " + ethTx.nonce);
+        addTextLine(getString(R.string.eth_gas_limit) + ": " + ethTx.gasLimit);
+        addTextLine(getString(R.string.eth_max_fee_per_gas) + ": " + EthTx.gwei(ethTx.maxFeePerGas) + " gwei");
+        addTextLine(getString(R.string.eth_priority_fee) + ": " + EthTx.gwei(ethTx.maxPriorityFeePerGas) + " gwei");
+        addTextLine(getString(R.string.eth_max_network_fee) + ": " + EthTx.ether(ethTx.maxFee()) + " ETH");
+        updateButtonTexts();
+    }
+
+    /** Signs the ETH TX on screen; null unless the result is that TX, signed by the sender's key. */
+    private String signEth(byte[] priKey) {
+        try {
+            String signed = ethTx.sign(priKey);
+            if (!EthTx.unsignedOf(signed).equalsIgnoreCase(ethTx.unsignedHex())) return null;
+            if (!Arrays.equals(EthTx.signer(signed), EthAddress.parse(rawTxInfo.getSender()))) return null;
+            return signed;
+        } catch (Exception e) {
+            TimberLogger.e(TAG, "ETH signing failed: " + e.getMessage());
+            return null;
+        }
+    }
+
     private void setupChainBanner() {
+        addBanner(getString(R.string.chain_banner, chain.name + " · " + chain.displayName));
+    }
+
+    private void addBanner(String text) {
         TextView banner = new TextView(this);
-        banner.setText(getString(R.string.chain_banner, chain.name + " · " + chain.displayName));
+        banner.setText(text);
         banner.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20);
         banner.setTypeface(null, android.graphics.Typeface.BOLD);
         banner.setTextColor(getResources().getColor(R.color.field_name, getTheme()));
