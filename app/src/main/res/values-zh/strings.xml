@@ -737,6 +737,8 @@
     <string name="chain_fee_too_low">费率低于网络最低值</string>
     <string name="chain_fee_too_high">费率超过 Safe 对 %1$s 的上限</string>
     <string name="chain_not_enough">输入不足以支付输出</string>
+    <string name="chain_prev_tx_missing">经典 1… 地址的输入缺少其前序交易</string>
+    <string name="chain_prev_tx_mismatch">前序交易与输入不符（交易ID、序号、金额或地址）</string>
     <string name="chain_bad_sender">发送者不是有效的 %1$s 地址</string>
     <string name="chain_mixed_senders">所有输入都必须属于发送者</string>
     <string name="chain_no_key">Safe 中没有 %1$s 的私钥</string>

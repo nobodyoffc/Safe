@@ -35,6 +35,11 @@ public class RawTxInfo extends FcEntity {
     private Map<String, List<String>> fidSigMap;
     /** FCH (default when absent), BCH. See {@link TxChain}. */
     private String chain;
+    /**
+     * BTC: the previous TXs (hex) of classic 1… inputs, by txid. Their signature doesn't
+     * commit to the amount, so Safe reads each input's value and script from here.
+     */
+    private Map<String, String> prevTxs;
 
     public RawTxInfo() {
         this.inputs = new ArrayList<>();
@@ -399,6 +404,14 @@ public class RawTxInfo extends FcEntity {
 
     public void setChain(String chain) {
         this.chain = chain;
+    }
+
+    public Map<String, String> getPrevTxs() {
+        return prevTxs;
+    }
+
+    public void setPrevTxs(Map<String, String> prevTxs) {
+        this.prevTxs = prevTxs;
     }
 
 }

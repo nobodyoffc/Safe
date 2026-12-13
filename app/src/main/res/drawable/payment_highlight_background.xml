@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A payment on the review screen: who gets paid and how much, so it stands out. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#FFF8E1"/>
+    <corners android:radius="8dp"/>
+    <stroke
+        android:width="2dp"
+        android:color="@color/warning_color"/>
+</shape>

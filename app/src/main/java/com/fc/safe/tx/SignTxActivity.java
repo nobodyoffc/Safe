@@ -248,20 +248,30 @@ public class SignTxActivity extends BaseCryptoActivity {
         fragmentContainer.addView(banner);
     }
 
-    /** Each output of the unsigned TX, its address in the chain's own format. */
+    /**
+     * Each output of the unsigned TX, its address in the chain's own format. Safe writes
+     * the request's outputs first, then the change: the first ones are payments and are
+     * highlighted even when they pay the sender's own address; an output after them is
+     * change only if it goes back to the sender, otherwise it is highlighted too.
+     */
     private void setupChainOutputs(List<ChainTxDecoder.Output> outputs) {
         addLabel(getString(R.string.send_to) + ":");
-        for (ChainTxDecoder.Output out : outputs) {
+        int payments = rawTxInfo.getOutputs() != null ? rawTxInfo.getOutputs().size() : 0;
+        byte[] senderHash = chain.keyHash160(rawTxInfo.getSender());
+        for (int i = 0; i < outputs.size(); i++) {
+            ChainTxDecoder.Output out = outputs.get(i);
             String address = out.address;
             if (address == null) {
                 addTextLine(getString(R.string.data_output) + ": " + (out.data != null ? out.data : out.scriptHex));
                 continue;
             }
-            String line = address + "\n" + ChainTx.coins(out.value) + " " + chain.unit;
-            if (java.util.Arrays.equals(chain.anyKeyHash160(address), chain.keyHash160(rawTxInfo.getSender()))) {
-                line += "  (" + getString(R.string.change_mark) + ")";
+            String amount = ChainTx.coins(out.value) + " " + chain.unit;
+            boolean toSender = java.util.Arrays.equals(chain.anyKeyHash160(address), senderHash);
+            if (i >= payments && toSender) {
+                addTextLine(address + "\n" + amount + "  (" + getString(R.string.change_mark) + ")");
+            } else {
+                addPaymentHighlight(address, amount, null);
             }
-            addTextLine(line);
         }
     }
 
@@ -271,6 +281,8 @@ public class SignTxActivity extends BaseCryptoActivity {
         for (Cash cash : inputCashList) {
             spendingSum += cash.getValue();
             String outpoint = cash.getBirthTxId() + ":" + cash.getBirthIndex();
+            // BTC: say which coins are on the classic 1… address (checked against their previous TX).
+            if (chain.isLegacyInput(cash.getOwner())) outpoint += "\n" + cash.getOwner();
             addCashLine(outpoint, ChainTx.coins(cash.getValue()) + " " + chain.unit);
         }
         addTextLine(getString(R.string.sum) + ": " + ChainTx.coins(spendingSum) + " " + chain.unit);
@@ -550,6 +562,48 @@ public class SignTxActivity extends BaseCryptoActivity {
         }
 
         fragmentContainer.addView(rowLayout);
+    }
+
+    /**
+     * A payment the user is about to sign: the amount large and the whole address
+     * (never shortened), on a highlighted card. Tap the address to copy it.
+     */
+    private void addPaymentHighlight(String address, String amount, Long lockTime) {
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (14 * density);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundResource(R.drawable.payment_highlight_background);
+        box.setPadding(pad, pad, pad, pad);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, (int) (6 * density), 0, (int) (6 * density));
+        box.setLayoutParams(lp);
+
+        TextView amountView = new TextView(this);
+        amountView.setText(amount);
+        amountView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 24);
+        amountView.setTypeface(null, android.graphics.Typeface.BOLD);
+        amountView.setTextColor(getResources().getColor(R.color.text_color, getTheme()));
+        box.addView(amountView);
+
+        TextView addressView = new TextView(this);
+        addressView.setText(address);
+        addressView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17);
+        addressView.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        addressView.setTextColor(getResources().getColor(R.color.text_color, getTheme()));
+        addressView.setPadding(0, (int) (6 * density), 0, 0);
+        addressView.setOnClickListener(v -> copyToClipboard(address, getString(R.string.send_to)));
+        box.addView(addressView);
+
+        if (lockTime != null && lockTime > 0) {
+            TextView lockView = new TextView(this);
+            lockView.setText(getString(R.string.unlock_at_block, lockTime));
+            lockView.setTextColor(getResources().getColor(R.color.warning_color, getTheme()));
+            lockView.setPadding(0, (int) (6 * density), 0, 0);
+            box.addView(lockView);
+        }
+        fragmentContainer.addView(box);
     }
 
     private void addLabel(String text) {

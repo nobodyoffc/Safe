@@ -66,9 +66,18 @@ public enum TxChain {
         return 0.0005; // 50 sat/byte, far above what BCH needs
     }
 
-    /** Size of one of the key's inputs for the fee: virtual bytes on BTC (P2WPKH), bytes elsewhere. */
-    public long inputSize() {
-        return this == BTC ? 68 : 141; // BCH/FCH: P2PKH with a 65-byte Schnorr signature
+    /**
+     * Size of an input from {@code owner} for the fee: on BTC 68 vbytes for bc1q… (P2WPKH)
+     * and 148 for a classic 1… (ECDSA P2PKH); elsewhere 141 bytes (P2PKH, 65-byte Schnorr).
+     */
+    public long inputSize(String owner) {
+        if (this != BTC) return 141;
+        return BtcAddress.p2wpkhHash(owner) != null ? 68 : 148;
+    }
+
+    /** True if {@code owner} is a classic 1… input on BTC, signed with the legacy digest. */
+    public boolean isLegacyInput(String owner) {
+        return this == BTC && BtcAddress.p2pkhHash(owner) != null;
     }
 
     /** Version, counts and locktime; on BTC also the SegWit marker and flag (half a vbyte, rounded up). */

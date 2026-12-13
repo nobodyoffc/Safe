@@ -215,31 +215,66 @@ public final class SegwitTx {
         return s;
     }
 
-    /**
-     * Signs every input of {@code unsignedTx} as a P2WPKH coin of {@code prikey}:
-     * BIP143 digest with SIGHASH_ALL, deterministic (RFC 6979) low-S ECDSA in DER, and
-     * the witness {@code [signature, compressed pubkey]}. {@code amounts} are the inputs'
-     * values in satoshi, in order; the digest commits to them. Returns the BIP144 hex.
-     */
+    /** The legacy (pre-SegWit) digest of input {@code index}, locked by {@code scriptCode}. */
+    public byte[] legacyDigest(int index, byte[] scriptCode, int sighashType) {
+        SegwitTx copy = parse(serialize(false));
+        for (int j = 0; j < copy.inputs.size(); j++) {
+            Input in = copy.inputs.get(j);
+            in.scriptSig = j == index ? scriptCode : new byte[0];
+            in.witness = new ArrayList<>();
+        }
+        ByteArrayOutputStream pre = new ByteArrayOutputStream();
+        write(pre, copy.serialize(false));
+        u32(pre, sighashType & 0xffffffffL);
+        return Sha256Hash.hashTwice(pre.toByteArray());
+    }
+
+    /** Signs every input of {@code unsignedTx} as a P2WPKH coin of {@code prikey}; see {@link #signBtc}. */
     public static String signP2wpkh(byte[] unsignedTx, long[] amounts, byte[] prikey) {
+        return signBtc(unsignedTx, amounts, null, prikey);
+    }
+
+    /**
+     * Signs every input of {@code unsignedTx} as a coin of {@code prikey}, with SIGHASH_ALL and
+     * deterministic (RFC 6979) low-S ECDSA in DER:
+     * a P2WPKH (bc1q…) input with the BIP143 digest and the witness {@code [signature, pubkey]};
+     * a classic P2PKH (1…) input, where {@code legacy[i]}, with the legacy digest and the
+     * scriptSig {@code <signature> <pubkey>}. {@code amounts} are the inputs' values in satoshi,
+     * in order; BIP143 commits to them, the legacy digest doesn't (check them before).
+     * Returns the hex, BIP144 when any input is SegWit.
+     */
+    public static String signBtc(byte[] unsignedTx, long[] amounts, boolean[] legacy, byte[] prikey) {
         SegwitTx tx = parse(unsignedTx);
-        if (amounts == null || amounts.length != tx.inputs.size()) {
-            throw new IllegalArgumentException("One amount per input is needed");
+        int n = tx.inputs.size();
+        if (amounts == null || amounts.length != n || (legacy != null && legacy.length != n)) {
+            throw new IllegalArgumentException("One amount and kind per input is needed");
         }
         ECKey key = ECKey.fromPrivate(prikey, true);
         byte[] pubkey = key.getPubKey();
         byte[] scriptCode = p2pkhScript(Utils.sha256hash160(pubkey));
-        for (int i = 0; i < tx.inputs.size(); i++) {
+        // Every digest is of the unsigned TX: signing one input never changes another's.
+        SegwitTx unsigned = parse(unsignedTx);
+        for (int i = 0; i < n; i++) {
             if (amounts[i] <= 0) throw new IllegalArgumentException("Input " + i + " has no amount");
-            byte[] digest = tx.bip143Digest(i, scriptCode, amounts[i], SIGHASH_ALL);
+            boolean classic = legacy != null && legacy[i];
+            byte[] digest = classic
+                    ? unsigned.legacyDigest(i, scriptCode, SIGHASH_ALL)
+                    : unsigned.bip143Digest(i, scriptCode, amounts[i], SIGHASH_ALL);
             byte[] der = key.sign(Sha256Hash.wrap(digest)).encodeToDER();
             byte[] sig = Arrays.copyOf(der, der.length + 1);
             sig[der.length] = SIGHASH_ALL;
             Input in = tx.inputs.get(i);
-            in.scriptSig = new byte[0];
             in.witness = new ArrayList<>();
-            in.witness.add(sig);
-            in.witness.add(pubkey);
+            if (classic) {
+                ByteArrayOutputStream ss = new ByteArrayOutputStream();
+                varBytes(ss, sig);    // pushes of up to 75 bytes: the length is the opcode
+                varBytes(ss, pubkey);
+                in.scriptSig = ss.toByteArray();
+            } else {
+                in.scriptSig = new byte[0];
+                in.witness.add(sig);
+                in.witness.add(pubkey);
+            }
         }
         return Hex.toHex(tx.serialize(true));
     }

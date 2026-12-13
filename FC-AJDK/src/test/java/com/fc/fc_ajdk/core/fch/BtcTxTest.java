@@ -217,11 +217,11 @@ class BtcTxTest {
         assertEquals(TxHandler.ChainProblem.BAD_OUTPUT_ADDRESS, TxHandler.checkChainRequest(r));
         assertNull(new TxHandler().signTx(r, PRIKEY));
 
-        // Classic inputs need the previous TX (later phase): refused for now.
+        // A classic input needs its previous TX.
         r = request();
         byte[] h = ECKey.fromPrivate(PRIKEY).getPubKeyHash();
         r.getInputs().get(0).setOwner(BtcAddress.p2pkhAddress(h));
-        assertEquals(TxHandler.ChainProblem.BAD_INPUT, TxHandler.checkChainRequest(r));
+        assertEquals(TxHandler.ChainProblem.PREV_TX_MISSING, TxHandler.checkChainRequest(r));
 
         r = request();
         r.getInputs().get(1).setOwner(null);
@@ -244,6 +244,128 @@ class BtcTxTest {
         r = request();
         r.getOutputs().get(0).setValue(546L);
         assertEquals(TxHandler.ChainProblem.DUST_OUTPUT, TxHandler.checkChainRequest(r));
+    }
+
+    // ---- Classic 1… inputs ----
+
+    /** A previous TX paying the key's classic address 50000 sat at index 0. */
+    static final String PREV_HEX = "0200000001cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc0300000000ffffffff" +
+            "0150c30000000000001976a914fc7250a211deddc70ee5a2738de5f07817351cef88ac00000000";
+    static final String PREV_TXID = "db43c10bfd7db2f6b192ee801a5e525abf169e7543bfa50ef501e1a66e390a68";
+    /** The same shape, paying 1BvBM… instead. */
+    static final String OTHER_PREV_HEX = "0200000001dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd0000000000ffffffff0150c30000000000001976a91477bff20c60e522dfaa3350c39b030a5d004e839a88ac00000000";
+    static final String OTHER_PREV_TXID = "4b95cdbaf5a37237db18b0971fb8154e9865fb346b50280b9c3ff2cfb2059f86";
+
+    /**
+     * MyCoins' signer, for a bc1q… input and the classic input above (checked 2026-12-13); its
+     * legacy digest is the one MyCoins' classic sends have used on mainnet. Change 39645 =
+     * 150000 - 110000 - 355 vbytes (11 + 68 + 148 + 31 + 34 + 32 + 31).
+     */
+    static final String MYCOINS_MIXED_TXID = "76a78bca0b4800e9d9057b0398ca35824d6d7133e5362b26c2bca8e5705b0e14";
+    static final String MYCOINS_MIXED_HEX = "02000000000102aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0100000000ffffffff" +
+            "680a396ea6e101f50ea5bf43759e16bf5a525e1a80ee92b1f6b27dfd0bc143db000000006b4830450221008f1d39440d" +
+            "e4b2764c9c951a193cb48dac796b7c1cf527a866637353ea8e2d940220758653e41eeb579f57c497bf4155c9c5c62327" +
+            "d387f08b636fc67996a2e9910f0121034f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa" +
+            "ffffffff0460ea000000000000160014751e76e8199196d454941c45d1b3a323f1433bd6204e0000000000001976a914" +
+            "77bff20c60e522dfaa3350c39b030a5d004e839a88ac307500000000000017a914b472a266d0bd89c13706a4132ccfb1" +
+            "6f7c3b9fcb87dd9a000000000000160014fc7250a211deddc70ee5a2738de5f07817351cef02473044022047f94167d2" +
+            "db486b93beb46dd8aea056ef05183cbd2823be8801776ba942b3ea0220111682d0b6f46cd97aa47b5873b130ebb3cad2" +
+            "6b6cc54d4be65a709a5526f1f10121034f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa" +
+            "0000000000";
+
+    static String classicFrom() {
+        return BtcAddress.p2pkhAddress(ECKey.fromPrivate(PRIKEY).getPubKeyHash());
+    }
+
+    static RawTxInfo mixedRequest() {
+        RawTxInfo r = request();
+        Cash classic = input(PREV_TXID, 0, 50000);
+        classic.setOwner(classicFrom());
+        r.getInputs().set(1, classic);
+        java.util.Map<String, String> prev = new java.util.HashMap<>();
+        prev.put(PREV_TXID, PREV_HEX);
+        r.setPrevTxs(prev);
+        return r;
+    }
+
+    @Test
+    void signsClassicInputsWithTheirPreviousTx() {
+        RawTxInfo r = mixedRequest();
+        assertNull(TxHandler.checkChainRequest(r));
+        String signed = new TxHandler().signTx(r, PRIKEY);
+        assertEquals(MYCOINS_MIXED_HEX, signed);
+        SegwitTx tx = SegwitTx.parse(signed);
+        assertEquals(MYCOINS_MIXED_TXID, tx.txid());
+        assertTrue(tx.inputs.get(1).witness.isEmpty());
+        assertTrue(tx.inputs.get(1).scriptSig.length > 0);
+        assertTrue(ChainTxDecoder.allInputsSigned(signed));
+        assertEquals(new TxHandler().createTxHex(mixedRequest()), ChainTxDecoder.withoutSignatures(signed));
+    }
+
+    @Test
+    void classicOnlyHasNoWitness() throws Exception {
+        RawTxInfo r = mixedRequest();
+        r.getInputs().remove(0);
+        r.getOutputs().subList(1, 3).clear(); // 50000 in: 30000 to bc1q…, change back
+        r.getOutputs().get(0).setValue(30000L);
+        String signed = new TxHandler().signTx(r, PRIKEY);
+        assertNotNull(signed);
+        SegwitTx tx = SegwitTx.parse(signed);
+        assertFalse(tx.hasWitness());
+        assertFalse(signed.startsWith("020000000001"));
+        ECKey key = ECKey.fromPrivate(PRIKEY);
+        byte[] ss = tx.inputs.get(0).scriptSig;
+        byte[] sig = Arrays.copyOfRange(ss, 1, 1 + ss[0]);
+        byte[] digest = SegwitTx.parse(new TxHandler().createTxHex(r))
+                .legacyDigest(0, SegwitTx.p2pkhScript(key.getPubKeyHash()), SegwitTx.SIGHASH_ALL);
+        assertTrue(key.verify(digest, Arrays.copyOf(sig, sig.length - 1)));
+    }
+
+    @Test
+    void refusesClassicInputsWithoutTheRightPreviousTx() {
+        RawTxInfo r = mixedRequest();
+        r.setPrevTxs(null);
+        assertEquals(TxHandler.ChainProblem.PREV_TX_MISSING, TxHandler.checkChainRequest(r));
+        assertNull(new TxHandler().signTx(r, PRIKEY));
+
+        r = mixedRequest(); // claims more than the coin holds: the legacy digest wouldn't notice
+        r.getInputs().get(1).setValue(60000L);
+        assertEquals(TxHandler.ChainProblem.PREV_TX_MISMATCH, TxHandler.checkChainRequest(r));
+
+        r = mixedRequest();
+        r.getInputs().get(1).setBirthIndex(1);
+        assertEquals(TxHandler.ChainProblem.PREV_TX_MISMATCH, TxHandler.checkChainRequest(r));
+
+        r = mixedRequest(); // altered previous TX: its hash is no longer the txid
+        r.getPrevTxs().put(PREV_TXID, PREV_HEX.replace("50c3", "60ea"));
+        assertEquals(TxHandler.ChainProblem.PREV_TX_MISMATCH, TxHandler.checkChainRequest(r));
+
+        r = mixedRequest(); // a real previous TX, but its coin isn't this key's
+        Cash in = r.getInputs().get(1);
+        in.setBirthTxId(OTHER_PREV_TXID);
+        r.getPrevTxs().put(OTHER_PREV_TXID, OTHER_PREV_HEX);
+        assertEquals(TxHandler.ChainProblem.PREV_TX_MISMATCH, TxHandler.checkChainRequest(r));
+
+        r = mixedRequest(); // another key's classic address
+        r.getInputs().get(1).setOwner(TO_1);
+        assertEquals(TxHandler.ChainProblem.PREV_TX_MISMATCH, TxHandler.checkChainRequest(r));
+        assertNull(new TxHandler().signTx(r, PRIKEY));
+    }
+
+    /** The JSON MyCoins' buildSafeRequest + attachPrevTxs writes for the mixed request. */
+    @Test
+    void signsMyCoinsRequestJson() {
+        String json = "{\"ver\":\"2\",\"chain\":\"BTC\",\"sender\":\"" + MYCOINS_FROM + "\","
+                + "\"inputs\":[{\"birthTxId\":\"" + TXID_A + "\",\"birthIndex\":1,\"value\":100000,\"owner\":\"" + MYCOINS_FROM + "\"},"
+                + "{\"birthTxId\":\"" + PREV_TXID + "\",\"birthIndex\":0,\"value\":50000,\"owner\":\"1Q1pE5vPGEEMqRcVRMbtBK842Y6Pzo6nK9\"}],"
+                + "\"outputs\":[{\"owner\":\"" + TO_BC1Q + "\",\"value\":60000},{\"owner\":\"" + TO_1 + "\",\"value\":20000},"
+                + "{\"owner\":\"" + TO_3 + "\",\"value\":30000}],"
+                + "\"changeTo\":\"" + MYCOINS_FROM + "\",\"feeRate\":0.00001,"
+                + "\"prevTxs\":{\"" + PREV_TXID + "\":\"" + PREV_HEX + "\"}}";
+        RawTxInfo r = RawTxInfo.fromJson(json, RawTxInfo.class);
+        assertEquals(classicFrom(), r.getInputs().get(1).getOwner());
+        assertNull(TxHandler.checkChainRequest(r));
+        assertEquals(MYCOINS_MIXED_HEX, new TxHandler().signTx(r, PRIKEY));
     }
 
     @Test

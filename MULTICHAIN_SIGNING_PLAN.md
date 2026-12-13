@@ -170,7 +170,7 @@ Decided 2026-12-13:
 - Swaps ask which BTC address to use, classic 1… by default, and pay only from it.
 
 - [x] Multi-code "Import TX" scan (append chunks until the JSON parses).
-- [x] BTC P2WPKH in Safe (built 2026-12-13, awaiting a real send): `SegwitTx`
+- [x] BTC P2WPKH in Safe (built 2026-12-13, tested on device with a real send): `SegwitTx`
       (BIP144 codec, BIP143 digest, RFC 6979 low-S DER + `SIGHASH_ALL`), `BtcAddress`
       (1…, 3…, bc1q… v0; bc1p… and testnet refused), `TxChain.BTC` (68 vB per input,
       11 vB base, fee cap 200 sat/vB, inputs and change must be the sender's bc1q…,
@@ -179,8 +179,18 @@ Decided 2026-12-13:
       MyCoins: BTC in `SAFE_SIGNABLE`, requests from bc1q… coins only, `parseTx` and
       `checkSignedTx` read SegWit (txid without witnesses).
       Also fixed: other-chain fee rates were truncated (7 sat/byte became 6).
-- [ ] `prevTx` verification (rule 2), with tests for a wrong txid, wrong index,
-      or a value that doesn't match.
+- [x] BTC classic 1… inputs (built 2026-12-13, tested on device: a Max send of one 1… and
+      three bc1q… coins, txid 9a695e49…7775): the request
+      carries `prevTxs` {txid: hex}; Safe checks each previous TX hashes to the txid and
+      its output pays the input's 1… address exactly its value (`PREV_TX_MISSING`,
+      `PREV_TX_MISMATCH`), then signs with the legacy digest (148 vB per input). Mixed
+      bc1q…/1… TXs are byte-identical to MyCoins' signer. MyCoins fetches raw TXs
+      (BlockCypher, Blockbook, Blockchair) and checks them before sending.
+- [x] Review screen (non-FCH chains): each payment on a highlighted card, amount large and
+      the whole address; the request's outputs are payments even when they pay the sender,
+      only the output after them going back to the sender is change. FCH keeps its cards.
+- [ ] `prevTx` verification for DOGE (same rule), with tests for a wrong txid, wrong
+      index, or a value that doesn't match.
 - [ ] Legacy digest + ECDSA (low-S, DER, `SIGHASH_ALL = 0x01`), via freecashj
       `hashForSignature(..., useForkId=false)`.
 - [ ] Size estimate for ECDSA signatures (~72 B DER + 1 hashtype, ~148 B/input),

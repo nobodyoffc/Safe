@@ -52,7 +52,7 @@ public final class ChainTx {
             return context.getString(R.string.cannot_sign_reason, context.getString(R.string.chain_bad_sender, chain.name));
         }
         for (Cash in : rawTxInfo.getInputs()) {
-            if (in.getOwner() != null && !Arrays.equals(hash160, chain.keyHash160(in.getOwner()))) {
+            if (in.getOwner() != null && !Arrays.equals(hash160, chain.anyKeyHash160(in.getOwner()))) {
                 return context.getString(R.string.cannot_sign_reason, context.getString(R.string.chain_mixed_senders));
             }
         }
@@ -82,6 +82,8 @@ public final class ChainTx {
             case FEE_TOO_LOW: return context.getString(R.string.chain_fee_too_low);
             case FEE_TOO_HIGH: return context.getString(R.string.chain_fee_too_high, name);
             case NOT_ENOUGH: return context.getString(R.string.chain_not_enough);
+            case PREV_TX_MISSING: return context.getString(R.string.chain_prev_tx_missing);
+            case PREV_TX_MISMATCH: return context.getString(R.string.chain_prev_tx_mismatch);
             default: return problem.name();
         }
     }

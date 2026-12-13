@@ -286,7 +286,11 @@ public class TxHandler {
     /** Why a request for a chain other than FCH can't be signed. */
     public enum ChainProblem {
         UNKNOWN_CHAIN, NO_INPUT, MULTISIG, SCRIPT_INPUT, SCRIPT_OUTPUT, BAD_INPUT, BAD_OUTPUT_ADDRESS,
-        DUST_OUTPUT, BAD_CHANGE_ADDRESS, FEE_TOO_LOW, FEE_TOO_HIGH, NOT_ENOUGH
+        DUST_OUTPUT, BAD_CHANGE_ADDRESS, FEE_TOO_LOW, FEE_TOO_HIGH, NOT_ENOUGH,
+        /** BTC: a classic input without its previous TX. */
+        PREV_TX_MISSING,
+        /** BTC: a previous TX that isn't the input's: other txid, index, value or script. */
+        PREV_TX_MISMATCH
     }
 
     /**
@@ -311,9 +315,16 @@ public class TxHandler {
                     || in.getBirthTxId() == null || !in.getBirthTxId().matches("[0-9a-fA-F]{64}")) {
                 return ChainProblem.BAD_INPUT;
             }
-            if (in.getOwner() != null && !chain.isKeyAddress(in.getOwner())) return ChainProblem.BAD_INPUT;
-            // BTC is signed as P2WPKH: each input must say it is a bc1q coin.
-            if (chain == TxChain.BTC && in.getOwner() == null) return ChainProblem.BAD_INPUT;
+            if (chain == TxChain.BTC) {
+                // Each input must say what it is: the key's bc1q… coin, or its classic 1… coin.
+                if (in.getOwner() == null || chain.anyKeyHash160(in.getOwner()) == null) return ChainProblem.BAD_INPUT;
+                if (chain.isLegacyInput(in.getOwner())) {
+                    ChainProblem p = checkPrevTx(in, rawTxInfo.getPrevTxs());
+                    if (p != null) return p;
+                }
+            } else if (in.getOwner() != null && !chain.isKeyAddress(in.getOwner())) {
+                return ChainProblem.BAD_INPUT;
+            }
             totalIn += in.getValue();
         }
 
@@ -343,6 +354,34 @@ public class TxHandler {
             if (chain.maxFeeRate() > 0 && feeRate > chain.maxFeeRate() + 1e-12) return ChainProblem.FEE_TOO_HIGH;
         }
         if (totalOut >= totalIn) return ChainProblem.NOT_ENOUGH;
+        return null;
+    }
+
+    /**
+     * BTC classic input: its previous TX must hash to the input's txid, and its output at the
+     * input's index must hold exactly the input's value, paid to the input's 1… address.
+     */
+    static ChainProblem checkPrevTx(Cash in, Map<String, String> prevTxs) {
+        String hex = null;
+        if (prevTxs != null) {
+            for (Map.Entry<String, String> e : prevTxs.entrySet()) {
+                if (in.getBirthTxId().equalsIgnoreCase(e.getKey())) hex = e.getValue();
+            }
+        }
+        if (hex == null) return ChainProblem.PREV_TX_MISSING;
+        SegwitTx prev;
+        try {
+            prev = SegwitTx.parse(hex);
+        } catch (Exception e) {
+            return ChainProblem.PREV_TX_MISMATCH;
+        }
+        if (!prev.txid().equalsIgnoreCase(in.getBirthTxId())) return ChainProblem.PREV_TX_MISMATCH;
+        int index = in.getBirthIndex();
+        if (index >= prev.outputs.size()) return ChainProblem.PREV_TX_MISMATCH;
+        SegwitTx.Output out = prev.outputs.get(index);
+        if (out.value != in.getValue()) return ChainProblem.PREV_TX_MISMATCH;
+        byte[] want = com.fc.fc_ajdk.core.crypto.BtcAddress.outputScript(in.getOwner());
+        if (want == null || !java.util.Arrays.equals(want, out.script)) return ChainProblem.PREV_TX_MISMATCH;
         return null;
     }
 
@@ -445,7 +484,7 @@ public class TxHandler {
                 }
             } else {
                 // Regular P2PKH input: ~141 bytes; BTC P2WPKH: 68 vbytes
-                totalInputSize += chain != TxChain.FCH ? chain.inputSize() : 141;
+                totalInputSize += chain != TxChain.FCH ? chain.inputSize(input.getOwner()) : 141;
             }
         }
 
@@ -731,16 +770,27 @@ public class TxHandler {
     }
 
     /**
-     * BTC: every input is a P2WPKH coin of the key (checkChainRequest and the sender check made
-     * sure), signed with the BIP143 digest over the input values in the request.
+     * BTC: every input is a coin of the key (checkChainRequest and the sender check made sure):
+     * bc1q… inputs signed with the BIP143 digest over the request's values, classic 1… inputs
+     * with the legacy digest, their values checked against the previous TXs.
      */
     private String signBtc(RawTxInfo rawTxInfo, byte[] prikey, Transaction transaction) {
         if (prikey == null) return null;
         List<Cash> inputs = rawTxInfo.getInputs();
         long[] amounts = new long[inputs.size()];
-        for (int i = 0; i < amounts.length; i++) amounts[i] = inputs.get(i).getValue();
+        boolean[] legacy = new boolean[inputs.size()];
+        byte[] keyHash = ECKey.fromPrivate(prikey).getPubKeyHash();
+        for (int i = 0; i < amounts.length; i++) {
+            Cash in = inputs.get(i);
+            if (!java.util.Arrays.equals(keyHash, TxChain.BTC.anyKeyHash160(in.getOwner()))) {
+                TimberLogger.e(TAG, "BTC input " + i + " is not this key's");
+                return null;
+            }
+            amounts[i] = in.getValue();
+            legacy[i] = TxChain.BTC.isLegacyInput(in.getOwner());
+        }
         try {
-            return SegwitTx.signP2wpkh(transaction.bitcoinSerialize(), amounts, prikey);
+            return SegwitTx.signBtc(transaction.bitcoinSerialize(), amounts, legacy, prikey);
         } catch (Exception e) {
             TimberLogger.e(TAG, "BTC signing failed: " + e.getMessage());
             return null;
