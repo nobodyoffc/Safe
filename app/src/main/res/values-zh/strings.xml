@@ -719,4 +719,26 @@
     <string name="mnemonic_not_saved_note">密库只保存所勾选地址的私钥，不保存助记词。请自行保管助记词作为备份。长按地址可复制。</string>
     <string name="key_as_24_words">私钥的 24 词形式（非钱包助记词）</string>
     <string name="words_read_as_key">这 24 个词被当作私钥本身读取，而不是钱包的助记词。要从钱包助记词导入密钥，请用“助记词导入”。</string>
+    <!-- 非 FCH 链的签名 -->
+    <string name="chain_banner">链：%1$s</string>
+    <string name="chain_address">地址</string>
+    <string name="change_mark">找零，退回发送者</string>
+    <string name="data_output">数据（OP_RETURN）</string>
+    <string name="fee_rate_sat">%1$s 聪/字节</string>
+    <string name="cannot_sign_reason">无法签名：%1$s</string>
+    <string name="chain_unknown">Safe 不支持签名这条链的交易（%1$s）</string>
+    <string name="chain_no_input">请求中没有输入</string>
+    <string name="chain_multisig">多签只支持 FCH</string>
+    <string name="chain_script_input">时间锁和脚本输入只支持 FCH</string>
+    <string name="chain_script_output">时间锁和脚本输出只支持 FCH</string>
+    <string name="chain_bad_input">有输入格式错误，或不属于 %1$s 地址</string>
+    <string name="chain_bad_output_address">有输出地址不是有效的 %1$s 地址</string>
+    <string name="chain_dust_output">有输出金额太小，无法广播（粉尘）</string>
+    <string name="chain_bad_change_address">找零地址不是有效的 %1$s 地址</string>
+    <string name="chain_fee_too_low">费率低于网络最低值</string>
+    <string name="chain_fee_too_high">费率超过 Safe 对 %1$s 的上限</string>
+    <string name="chain_not_enough">输入不足以支付输出</string>
+    <string name="chain_bad_sender">发送者不是有效的 %1$s 地址</string>
+    <string name="chain_mixed_senders">所有输入都必须属于发送者</string>
+    <string name="chain_no_key">Safe 中没有 %1$s 的私钥</string>
 </resources>

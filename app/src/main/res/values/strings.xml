@@ -752,4 +752,26 @@
     <string name="mnemonic_not_saved_note">Safe saves only the private keys of the addresses you tick, not the phrase. Keep your phrase as the backup. Long-press an address to copy it.</string>
     <string name="key_as_24_words">Key as 24 words (not a wallet phrase)</string>
     <string name="words_read_as_key">These 24 words were read as the key itself, not as a wallet\'s mnemonic. To port keys from a wallet\'s phrase, use Import Mnemonic.</string>
+    <!-- Signing for chains other than FCH -->
+    <string name="chain_banner">Chain: %1$s</string>
+    <string name="chain_address">Address</string>
+    <string name="change_mark">change, back to sender</string>
+    <string name="data_output">Data (OP_RETURN)</string>
+    <string name="fee_rate_sat">%1$s sat/byte</string>
+    <string name="cannot_sign_reason">Can\'t sign: %1$s</string>
+    <string name="chain_unknown">Safe doesn\'t sign for this chain (%1$s)</string>
+    <string name="chain_no_input">the request has no inputs</string>
+    <string name="chain_multisig">multisig is supported on FCH only</string>
+    <string name="chain_script_input">time-locked and script inputs are supported on FCH only</string>
+    <string name="chain_script_output">time-locked and script outputs are supported on FCH only</string>
+    <string name="chain_bad_input">an input is malformed or not from a %1$s address</string>
+    <string name="chain_bad_output_address">an output address is not a valid %1$s address</string>
+    <string name="chain_dust_output">an output is too small to be relayed (dust)</string>
+    <string name="chain_bad_change_address">the change address is not a valid %1$s address</string>
+    <string name="chain_fee_too_low">the fee rate is below the network minimum</string>
+    <string name="chain_fee_too_high">the fee rate is above Safe\'s limit for %1$s</string>
+    <string name="chain_not_enough">the inputs don\'t cover the outputs</string>
+    <string name="chain_bad_sender">the sender is not a valid %1$s address</string>
+    <string name="chain_mixed_senders">all inputs must belong to the sender</string>
+    <string name="chain_no_key">no private key in Safe for %1$s</string>
 </resources>

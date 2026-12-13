@@ -172,6 +172,12 @@ public class TxHandler {
             TimberLogger.e("The sender is absent.");
             return null;
         }
+        TxChain chain = TxChain.of(rawTxInfo.getChain());
+        ChainProblem problem = checkChainRequest(rawTxInfo);
+        if (chain == null || problem != null) {
+            TimberLogger.e(TAG, "Refused " + rawTxInfo.getChain() + " request: " + problem);
+            return null;
+        }
 
         // Track CLTV outputs to append to opReturn
 
@@ -230,6 +236,9 @@ public class TxHandler {
                 Script p2shScript = ScriptBuilder.createP2SHOutputScript(redeemScript);
                 transaction.addOutput(Coin.valueOf(value), p2shScript);
 
+            } else if (chain != TxChain.FCH) {
+                // BCH: P2PKH or P2SH by the CashAddr type; checkChainRequest has parsed it already
+                transaction.addOutput(Coin.valueOf(value), chain.outputScript(output.getOwner()));
             } else {
                 // Regular P2PKH output (no time lock, no multisig)
                 transaction.addOutput(Coin.valueOf(value), Address.fromBase58(mainNetwork, output.getOwner()));
@@ -247,10 +256,14 @@ public class TxHandler {
         }
 
         long change = totalMoney - totalOutput - feeResult.fee();
-        if (change > Constants.DustInSatoshi) {
+        if (change > chain.dust()) {
             // Change output is ALWAYS regular P2PKH (not time-locked), sent back to sender immediately
             // This ensures the sender can spend the change immediately, even in CLTV transactions
-            transaction.addOutput(Coin.valueOf(change), Address.fromBase58(mainNetwork, rawTxInfo.getChangeTo()));
+            if (chain != TxChain.FCH) {
+                transaction.addOutput(Coin.valueOf(change), chain.outputScript(rawTxInfo.getChangeTo()));
+            } else {
+                transaction.addOutput(Coin.valueOf(change), Address.fromBase58(mainNetwork, rawTxInfo.getChangeTo()));
+            }
             TimberLogger.d(TAG, "Added change output: " + change + " satoshis to " + rawTxInfo.getChangeTo());
         } else {
             TimberLogger.d(TAG, "No change output: change=" + change + " satoshis (below dust threshold)");
@@ -270,12 +283,72 @@ public class TxHandler {
         return transaction;
     }
 
+    /** Why a request for a chain other than FCH can't be signed. */
+    public enum ChainProblem {
+        UNKNOWN_CHAIN, NO_INPUT, MULTISIG, SCRIPT_INPUT, SCRIPT_OUTPUT, BAD_INPUT, BAD_OUTPUT_ADDRESS,
+        DUST_OUTPUT, BAD_CHANGE_ADDRESS, FEE_TOO_LOW, FEE_TOO_HIGH, NOT_ENOUGH
+    }
+
+    /**
+     * Null when Safe can build and sign the request, else why not. FCH requests always pass
+     * here: their checks are the ones {@link #createTx} has always made. Other chains are plain
+     * P2PKH spends: no multisig, no CLTV, no P2SH inputs, every address in that chain's format.
+     */
+    public static ChainProblem checkChainRequest(RawTxInfo rawTxInfo) {
+        TxChain chain = TxChain.of(rawTxInfo.getChain());
+        if (chain == null) return ChainProblem.UNKNOWN_CHAIN;
+        if (chain == TxChain.FCH) return null;
+
+        List<Cash> inputs = rawTxInfo.getInputs();
+        if (inputs == null || inputs.isEmpty()) return ChainProblem.NO_INPUT;
+        if (rawTxInfo.getMultisign() != null) return ChainProblem.MULTISIG;
+        long totalIn = 0;
+        for (Cash in : inputs) {
+            if ((in.getRedeemScript() != null && !in.getRedeemScript().isEmpty()) || in.getLockTime() != null) {
+                return ChainProblem.SCRIPT_INPUT;
+            }
+            if (in.getValue() == null || in.getValue() <= 0 || in.getBirthIndex() == null || in.getBirthIndex() < 0
+                    || in.getBirthTxId() == null || !in.getBirthTxId().matches("[0-9a-fA-F]{64}")) {
+                return ChainProblem.BAD_INPUT;
+            }
+            if (in.getOwner() != null && !chain.isP2pkh(in.getOwner())) return ChainProblem.BAD_INPUT;
+            totalIn += in.getValue();
+        }
+
+        long totalOut = 0;
+        if (rawTxInfo.getOutputs() != null) {
+            for (Cash out : rawTxInfo.getOutputs()) {
+                if ((out.getRedeemScript() != null && !out.getRedeemScript().isEmpty()) || out.getLockTime() != null) {
+                    return ChainProblem.SCRIPT_OUTPUT;
+                }
+                if (chain.outputScript(out.getOwner()) == null) return ChainProblem.BAD_OUTPUT_ADDRESS;
+                if (out.getValue() == null || out.getValue() <= chain.dust()) return ChainProblem.DUST_OUTPUT;
+                totalOut += out.getValue();
+            }
+        }
+
+        String changeTo = rawTxInfo.getChangeTo() != null ? rawTxInfo.getChangeTo()
+                : rawTxInfo.getSender() != null ? rawTxInfo.getSender() : inputs.get(0).getOwner();
+        if (changeTo == null || !chain.isP2pkh(changeTo)) return ChainProblem.BAD_CHANGE_ADDRESS;
+
+        Double feeRate = rawTxInfo.getFeeRate();
+        if (feeRate != null && feeRate > 0) {
+            if (feeRate < chain.minFeeRate() - 1e-12) return ChainProblem.FEE_TOO_LOW;
+            if (chain.maxFeeRate() > 0 && feeRate > chain.maxFeeRate() + 1e-12) return ChainProblem.FEE_TOO_HIGH;
+        }
+        if (totalOut >= totalIn) return ChainProblem.NOT_ENOUGH;
+        return null;
+    }
+
     @NonNull
     public static FeeResult calcFee(RawTxInfo rawTxInfo) {
         // Get fee rate, use default if not set
         double feeRate = (rawTxInfo.getFeeRate() != null && rawTxInfo.getFeeRate() > 0)
             ? rawTxInfo.getFeeRate() : DEFAULT_FEE_RATE;
         long feeRateLong = (long) (feeRate / 1000 * COIN_TO_SATOSHI);
+        TxChain chain = TxChain.of(rawTxInfo.getChain());
+        if (chain == null) return new FeeResult(null, null, null);
+        long dust = chain.dust();
 
         // Process outputs to determine P2SH outputs and build opReturn
         byte[] finalOpReturnBytes = (rawTxInfo.getOpReturn() != null && !rawTxInfo.getOpReturn().isEmpty())
@@ -288,7 +361,9 @@ public class TxHandler {
         if (rawTxInfo.getOutputs() != null && !rawTxInfo.getOutputs().isEmpty()) {
             for (Cash output : rawTxInfo.getOutputs()) {
                 totalOutputValue += output.getValue();
-                if (output.getRedeemScript()!=null ) {
+                if (chain != TxChain.FCH) {
+                    totalOutputSize += chain.outputSize(output.getOwner());
+                } else if (output.getRedeemScript()!=null ) {
                     // P2SH output: 8 value + 1 scriptLen + 23 P2SH script = 32 bytes
                     totalOutputSize += 32;
                     P2SH p2SHInfo = new P2SH(output.getRedeemScript());//P2SH.p2shFromSendTo(output);
@@ -381,7 +456,7 @@ public class TxHandler {
 //        if (changeAddress != null && changeAddress.startsWith("3")) {
 //            changeOutputSize = Constants.CHANGE_P2SH_OUTPUT_FEE; // P2SH is 2 bytes smaller
 //        }
-        long changeOutputSize = getChangeFee(changeAddress);
+        long changeOutputSize = chain != TxChain.FCH ? chain.outputSize(changeAddress) : getChangeFee(changeAddress);
         // CRITICAL FIX: Calculate fee correctly by checking if change output will actually be created
         // First, calculate size and fee WITHOUT change output
         long txSizeWithoutChange = baseLength + totalInputSize + totalOutputSize + opReturnLen;
@@ -394,7 +469,7 @@ public class TxHandler {
         boolean willHaveChange = false;
         long finalFee;
 
-        if (potentialChange > Constants.DustInSatoshi) {
+        if (potentialChange > dust) {
             // Change output will be created, so we need to account for its size
             long changeOutputFeeSize = feeRateLong * changeOutputSize;
 
@@ -405,7 +480,7 @@ public class TxHandler {
             // Check if there's still enough for change after accounting for its own fee
             long actualChange = totalInputValue - totalOutputValue - feeWithChange;
 
-            if (actualChange > Constants.DustInSatoshi) {
+            if (actualChange > dust) {
                 // Yes, change output will be created
                 willHaveChange = true;
                 finalFee = feeWithChange;

@@ -42,6 +42,7 @@ import com.fc.safe.ui.PopupMenuHelper;
 
 import com.fc.safe.tx.view.TxInputCard;
 import com.fc.safe.tx.view.TxOutputCard;
+import com.fc.safe.tx.ChainTx;
 import com.fc.safe.tx.ImportTxInfoActivity;
 import com.fc.safe.tx.SignTxActivity;
 import com.google.android.material.textfield.TextInputEditText;
@@ -162,7 +163,10 @@ public class CreateMultisigTxActivity extends BaseCryptoActivity {
                     if (offLineTxInfoJson != null) {
                         try {
                             RawTxInfo importedRawTxInfo = RawTxInfo.fromJson(offLineTxInfoJson, RawTxInfo.class);
-                            if (importedRawTxInfo != null) {
+                            if (importedRawTxInfo != null && ChainTx.isOtherChain(importedRawTxInfo)) {
+                                Toast.makeText(this, getString(R.string.cannot_sign_reason,
+                                        getString(R.string.chain_multisig)), SafeApplication.TOAST_LASTING).show();
+                            } else if (importedRawTxInfo != null) {
                                 handleImportedTxInfo(importedRawTxInfo);
                             }
                         } catch (Exception e) {

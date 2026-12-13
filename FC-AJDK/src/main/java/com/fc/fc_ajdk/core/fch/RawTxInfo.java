@@ -33,6 +33,8 @@ public class RawTxInfo extends FcEntity {
     private KeyInfo senderInfo;
     private Long cdd;
     private Map<String, List<String>> fidSigMap;
+    /** FCH (default when absent), BCH. See {@link TxChain}. */
+    private String chain;
 
     public RawTxInfo() {
         this.inputs = new ArrayList<>();
@@ -389,6 +391,14 @@ public class RawTxInfo extends FcEntity {
 
     public void setFidSigMap(Map<String, List<String>> fidSigMap) {
         this.fidSigMap = fidSigMap;
+    }
+
+    public String getChain() {
+        return chain;
+    }
+
+    public void setChain(String chain) {
+        this.chain = chain;
     }
 
 }

@@ -1,6 +1,7 @@
 # Multi-chain offline signing: Safe + MyCoins
 
-Status: **plan, not started**. Created 2026-12-11.
+Status: **phase 1 (BCH) in progress**. Created 2026-12-11. Phase 0 done 2026-12-13
+(MyCoins APIs for BTC, BCH, ETH, DOGE, USDT, USDC tested by the user).
 
 ## Goal
 
@@ -18,6 +19,7 @@ Chains in scope:
 | DOGE | `D…` | legacy digest, ECDSA, low-S |
 | ETH | `0x…` (EIP-55) | EIP-1559 RLP, keccak256, ECDSA + yParity |
 | USDT | ERC-20 on Ethereum mainnet, contract `0xdAC17F958D2ee523a2206206994597C13D831ec7` | an ETH TX; Safe decodes `transfer(to, amount)` |
+| USDC | ERC-20 on Ethereum mainnet, contract `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` | same as USDT |
 
 Out of scope (decided): Taproot, HD keys/xpub, Tron, MetaMask QR (possible later
 as a second online side; Safe's ETH decoding and signing would be reused),
@@ -51,7 +53,7 @@ MyCoins (online, watch-only key)                 Safe (offline, private key)
    prefix, and reject an address from another chain.
 4. **Fee sanity.** Warn on a high fee (absolute and as a % of the amount); hard
    limits per chain. For ETH, the max fee is `gasLimit × maxFeePerGas`.
-5. **ERC-20.** `transfer` is decoded and shown as USDT with 6 decimals. Any other
+5. **ERC-20.** `transfer` is decoded and shown as USDT or USDC (both 6 decimals). Any other
    calldata (e.g. `approve`, `transferFrom`, unknown selectors) is refused in v1.
 6. **Old Safe versions.** Today's Safe ignores unknown fields and would treat a
    BCH/BTC/DOGE request as FCH. New requests use `ver: "2"`. MyCoins tells users
@@ -107,7 +109,7 @@ computes the fee from `feeRate` (coin per KB) and adds change to `changeTo`.
 - `unsignedTx`: the EIP-1559 (type 2) unsigned payload, `0x02 || rlp([chainId,
   nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit, to, value, data, []])`.
 - Safe decodes everything from `unsignedTx`. v1 only accepts `chainId == 1`, an
-  empty access list, and either `data == ""` (ETH transfer) or `to == USDT` with
+  empty access list, and either `data == ""` (ETH transfer) or `to` ∈ {USDT, USDC} with
   `value == 0` and `data == transfer(address,uint256)`.
 
 ### Response (all chains)
@@ -117,33 +119,47 @@ MyCoins checks that the result spends the request it sent before broadcasting.
 
 ### QR transport
 
-Both directions use Safe's existing `QrPages` (raw text split over codes,
-EASY/STANDARD/DENSE). BTC/DOGE requests with `prevTx` can need many codes, so
-MyCoins needs a multi-code reader and display compatible with `QrPages`.
-Confirm the exact joining rule in phase 0.
+Both directions use Safe's existing `QrPages` format (phase 0 finding): each code
+holds a plain UTF-8 text chunk (EASY 200 / STANDARD 400 / DENSE 800 bytes, cut only
+between code points), with **no part header**. The reader joins the chunks in order.
+Part numbers are only printed under the codes.
+
+Safe's "Import TX" scan reads **one** code and replaces the field, so today a
+request must fit in one code. BCH requests do. BTC/DOGE requests with `prevTx`
+won't, so phase 2 adds multi-code import to Safe (append each scan until the JSON
+parses), and MyCoins shows and reads chunks in the same format.
 
 ## Work items
 
 ### Phase 0: preconditions (user)
 
-- [ ] Test MyCoins' API-token feature: ETH and USDT TX records can be fetched.
-- [ ] Confirm `QrPages` multi-code joining rule and how Safe's scanner
-      reassembles a multi-code `RawTxInfo` today.
+- [x] Test MyCoins' APIs: BTC, BCH, ETH, DOGE, USDT, USDC all pass (2026-12-13).
+- [x] Confirm `QrPages` joining rule (see "QR transport").
 
-### Phase 1: Safe, BCH (smallest step, reuses FCH signing)
+### Phase 1: Safe, BCH (smallest step, reuses FCH signing) — done 2026-12-13, awaiting a real send
 
-- [ ] `RawTxInfo`: add `chain`; add `prevTx` to `Cash` (input only, not stored).
-- [ ] Chain params: address codec (CashAddr), dust limit, fee rate floor and limits.
-- [ ] `TxHandler`: parse output/change addresses per chain instead of
-      `Address.fromBase58(FchMainNetwork, …)`; sign BCH via the existing forkid
-      + Schnorr path.
-- [ ] `SignTxActivity`: chain banner; amounts in BCH; refuse unknown chain under `ver 2`.
-- [ ] Don't write BCH spends into Safe's FCH cash DB (`updateCashDB`).
-- [ ] Unit tests: a BCH TX signed by Safe is checked against a known-good signer
-      (MyCoins' `signBchTransaction`, or BCHN `testmempoolaccept` on regtest).
+- [x] `RawTxInfo.chain`; `TxChain` (FCH, BCH): address codec, dust 546, fee floor
+      1 sat/B and cap 50 sat/B, script ↔ address. (`prevTx` on inputs moves to phase 2.)
+- [x] New `CashAddr` codec that checks the checksum on decode (spec vectors in `CashAddrTest`).
+- [x] `TxHandler.checkChainRequest`: non-FCH requests are plain P2PKH spends (no multisig,
+      CLTV or script inputs; outputs P2PKH/P2SH in CashAddr; change P2PKH; no dust).
+      `createTx` uses chain scripts, dust and output sizes; FCH paths unchanged.
+- [x] Import → BCH request skips the FCH editor: `ChainTx.prepare` finds the Safe key from the
+      sender's hash160, requires every input to belong to it, opens `SignTxActivity`.
+      Multisig import refuses non-FCH requests.
+- [x] `SignTxActivity` for BCH: chain banner, sender CashAddr, outputs and OP_RETURN decoded
+      from the unsigned TX bytes (`ChainTxDecoder`), change marked, inputs, sum, fee
+      (sat and sat/B). After signing, the signed TX minus signatures must equal the TX shown.
+- [x] BCH spends are not written to Safe's FCH cash DB.
+- [x] Tests: `BchTxTest` (refusals, signature verifies against the forkid digest, decoder) and
+      a fixed vector **byte-identical to MyCoins' `signBchTransaction`**;
+      `FchTxRegressionTest` pins FCH signing to the bytes of the code before this change.
+- [x] Emulator smoke test: import a BCH request, review screen, sign.
+- [ ] User: small real BCH send (MyCoins builds the request by hand or via phase 4).
 
 ### Phase 2: Safe, BTC and DOGE (legacy)
 
+- [ ] Multi-code "Import TX" scan (append chunks until the JSON parses).
 - [ ] `prevTx` verification (rule 2), with tests for a wrong txid, wrong index,
       or a value that doesn't match.
 - [ ] Legacy digest + ECDSA (low-S, DER, `SIGHASH_ALL = 0x01`), via freecashj
@@ -163,11 +179,11 @@ Confirm the exact joining rule in phase 0.
       nonce; max fee in ETH.
 - [ ] Refuse anything outside the v1 whitelist (rule 5).
 - [ ] Tests: EIP-1559 vectors (e.g. from ethereum/tests or ethers.js), plus a USDT
-      transfer round-trip with MyCoins' `rlp.ts`.
+      transfer and a USDC transfer round-trip with MyCoins' `rlp.ts`.
 
 ### Phase 4: MyCoins Android, online side
 
-- [ ] Un-hide BCH (`HIDDEN_COINS` in `src/coins/registry.ts`).
+- [x] Un-hide BCH (MyCoins `0239b2a`).
 - [ ] Split each `build*Transaction` into "build unsigned request" and "sign",
       keeping the hot-wallet path working.
 - [ ] Watch-only Send (`SendScreen.tsx`): build `RawTxInfo`/`EthTxInfo` and show
@@ -180,7 +196,7 @@ Confirm the exact joining rule in phase 0.
 
 ### Phase 5: end-to-end tests
 
-- [ ] Small mainnet sends, one per chain: FCH (regression), BCH, BTC, DOGE, ETH, USDT.
+- [ ] Small mainnet sends, one per chain: FCH (regression), BCH, BTC, DOGE, ETH, USDT, USDC.
 - [ ] Negative tests: tampered `prevTx`, wrong chain, foreign address format,
       `approve` calldata, chainId ≠ 1, fee above the limit.
 

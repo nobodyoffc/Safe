@@ -38,6 +38,7 @@ import com.fc.safe.SafeApplication;
 import com.fc.safe.R;
 import com.fc.safe.db.KeyInfoManager;
 import com.fc.safe.db.PendingTxManager;
+import com.fc.safe.tx.ChainTx;
 import com.fc.safe.tx.ImportTxInfoActivity;
 import com.fc.safe.tx.SignTxActivity;
 import com.fc.safe.tx.dialog.AddTxInputDialog;
@@ -154,7 +155,11 @@ public class CreateTxActivity extends BaseCryptoActivity {
                         try {
                             RawTxInfo importedRawTxInfo = RawTxInfo.fromJson(offLineTxInfoJson, RawTxInfo.class);
                             if (importedRawTxInfo != null) {
-                                handleImportedTxInfo(importedRawTxInfo);
+                                if (ChainTx.isOtherChain(importedRawTxInfo)) {
+                                    signOtherChain(importedRawTxInfo);
+                                } else {
+                                    handleImportedTxInfo(importedRawTxInfo);
+                                }
                             }
                         } catch (Exception e) {
                             TimberLogger.e(TAG, "Error parsing RawTxInfo JSON: " + e.getMessage());
@@ -558,6 +563,21 @@ public class CreateTxActivity extends BaseCryptoActivity {
             outputHint.setVisibility(View.VISIBLE);
         }
         updateTotalAndFeeText();
+    }
+
+    /**
+     * A BCH (or other non-FCH) request: no FCH editor, no cash DB. Check it, find its key and
+     * go straight to the signing screen, which shows what will be signed.
+     */
+    private void signOtherChain(RawTxInfo request) {
+        String error = ChainTx.prepare(this, request);
+        if (error != null) {
+            Toast.makeText(this, error, SafeApplication.TOAST_LASTING).show();
+            return;
+        }
+        Intent intent = new Intent(this, SignTxActivity.class);
+        intent.putExtra(SignTxActivity.EXTRA_TX_INFO_JSON, request.toJsonWithSenderInfo());
+        signTxLauncher.launch(intent);
     }
 
     private void handleImportedTxInfo(RawTxInfo importedRawTxInfo) {

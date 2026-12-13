@@ -13,7 +13,9 @@ import android.widget.Toast;
 import android.app.AlertDialog;
 
 import com.fc.fc_ajdk.core.fch.RawTxInfo;
+import com.fc.fc_ajdk.core.fch.TxChain;
 import com.fc.fc_ajdk.core.fch.TxHandler;
+import com.fc.fc_ajdk.core.fch.ChainTxDecoder;
 import com.fc.fc_ajdk.data.fchData.TxInfo;
 import com.fc.fc_ajdk.data.fchData.Cash;
 import com.fc.fc_ajdk.data.fchData.CashMark;
@@ -58,6 +60,8 @@ public class SignTxActivity extends BaseCryptoActivity {
     private String signedTx = null;
     private RawTxInfo rawTxInfo;
     private boolean isSigned;
+    /** The chain the request spends on; FCH for every request made before chains were added. */
+    private TxChain chain = TxChain.FCH;
 
     public static final String EXTRA_TX_INFO_JSON = "extra_tx_info_json";
 
@@ -96,6 +100,22 @@ public class SignTxActivity extends BaseCryptoActivity {
             return;
         }
 
+        chain = TxChain.of(rawTxInfo.getChain());
+        if (chain != TxChain.FCH) {
+            String error = null;
+            if (chain == null) {
+                error = getString(R.string.chain_unknown, rawTxInfo.getChain());
+            } else {
+                TxHandler.ChainProblem problem = TxHandler.checkChainRequest(rawTxInfo);
+                if (problem != null) error = getString(R.string.cannot_sign_reason, ChainTx.problemText(this, problem, chain));
+            }
+            if (error != null) {
+                Toast.makeText(this, error, SafeApplication.TOAST_LASTING).show();
+                finish();
+                return;
+            }
+        }
+
         senderKeyInfo = rawTxInfo.getSenderInfo();
         rawTx = new TxHandler().createTxHex(rawTxInfo);
         inputCashList = rawTxInfo.getInputs();
@@ -104,14 +124,26 @@ public class SignTxActivity extends BaseCryptoActivity {
             finish();
             return;
         }
-        
-        txInfo = TxInfo.fromRawTx(rawTx, inputCashList, cdd);
 
         fragmentContainer = findViewById(R.id.fragmentContainer);
         buttonContainer = findViewById(R.id.buttonContainer);
         makeQrButton = findViewById(R.id.makeQrButton);
         copyButton = findViewById(R.id.copyButton);
         signButton = findViewById(R.id.signButton);
+
+        if (chain != TxChain.FCH) {
+            // Everything shown comes from the unsigned TX bytes Safe is about to sign.
+            List<ChainTxDecoder.Output> unsigned = ChainTxDecoder.outputs(rawTx, chain);
+            setupChainBanner();
+            setupSender();
+            addTextLine(getString(R.string.chain_address) + ": " + rawTxInfo.getSender());
+            setupChainOutputs(unsigned);
+            setupChainSummary(unsigned);
+            updateButtonTexts();
+            return;
+        }
+
+        txInfo = TxInfo.fromRawTx(rawTx, inputCashList, cdd);
 
         setupSender();
         setupSendTo();
@@ -147,13 +179,14 @@ public class SignTxActivity extends BaseCryptoActivity {
             byte[] priKey = senderKeyInfo.decryptPrikey(ConfigureManager.getInstance().getSymkey());
             if (priKey != null) {
                 signedTx = new TxHandler().signTx(rawTxInfo, priKey);
+                if (chain != TxChain.FCH && !signsWhatWasShown(signedTx)) signedTx = null;
                 if (Hex.isHexString(signedTx)) {
                     Toast.makeText(this, getString(R.string.signed_you_can_broadcast_it), SafeApplication.TOAST_LASTING).show();
                     isSigned = true;
                     updateButtonTexts();
                     
-                    // Update cash database after successful signing
-                    updateCashDB(signedTx, txInfo);
+                    // Update cash database after successful signing. Safe keeps FCH cashes only.
+                    if (chain == TxChain.FCH) updateCashDB(signedTx, txInfo);
                     
                 } else {
                     Toast.makeText(this, getString(R.string.failed_to_sign_transaction), SafeApplication.TOAST_LASTING).show();
@@ -185,6 +218,66 @@ public class SignTxActivity extends BaseCryptoActivity {
     @Override
     protected void handleQrScanResult(int requestCode, String qrContent) {
         // Not used in this activity
+    }
+
+    /** True if {@code signedHex}, without its unlocking scripts, is the unsigned TX on screen. */
+    private boolean signsWhatWasShown(String signedHex) {
+        if (signedHex == null || !Hex.isHexString(signedHex)) return false;
+        try {
+            return ChainTxDecoder.withoutSignatures(signedHex).equalsIgnoreCase(rawTx);
+        } catch (Exception e) {
+            TimberLogger.e(TAG, "Signed TX check failed: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private void setupChainBanner() {
+        TextView banner = new TextView(this);
+        banner.setText(getString(R.string.chain_banner, chain.name + " · " + chain.displayName));
+        banner.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20);
+        banner.setTypeface(null, android.graphics.Typeface.BOLD);
+        banner.setTextColor(getResources().getColor(R.color.field_name, getTheme()));
+        banner.setBackgroundResource(R.drawable.card_background_outlined);
+        banner.setPadding(24, 24, 24, 24);
+        fragmentContainer.addView(banner);
+    }
+
+    /** Each output of the unsigned TX, its address in the chain's own format. */
+    private void setupChainOutputs(List<ChainTxDecoder.Output> outputs) {
+        addLabel(getString(R.string.send_to) + ":");
+        for (ChainTxDecoder.Output out : outputs) {
+            String address = out.address;
+            if (address == null) {
+                addTextLine(getString(R.string.data_output) + ": " + (out.data != null ? out.data : out.scriptHex));
+                continue;
+            }
+            String line = address + "\n" + ChainTx.coins(out.value) + " " + chain.unit;
+            if (java.util.Arrays.equals(chain.p2pkhHash160(address), chain.p2pkhHash160(rawTxInfo.getSender()))) {
+                line += "  (" + getString(R.string.change_mark) + ")";
+            }
+            addTextLine(line);
+        }
+    }
+
+    private void setupChainSummary(List<ChainTxDecoder.Output> outputs) {
+        addLabel(getString(R.string.spending_cash_ids));
+        long spendingSum = 0;
+        for (Cash cash : inputCashList) {
+            spendingSum += cash.getValue();
+            String outpoint = cash.getBirthTxId() + ":" + cash.getBirthIndex();
+            addCashLine(outpoint, ChainTx.coins(cash.getValue()) + " " + chain.unit);
+        }
+        addTextLine(getString(R.string.sum) + ": " + ChainTx.coins(spendingSum) + " " + chain.unit);
+
+        long payingSum = 0;
+        for (ChainTxDecoder.Output out : outputs) payingSum += out.value;
+        long fee = spendingSum - payingSum;
+        String rate = rawTxInfo.getFeeRate() != null
+                ? getString(R.string.fee_rate_sat, java.math.BigDecimal.valueOf(rawTxInfo.getFeeRate())
+                        .movePointRight(5).stripTrailingZeros().toPlainString()) // coin/KB -> sat/byte
+                : "";
+        addTextLine(getString(R.string.fee) + ": " + ChainTx.coins(fee) + " " + chain.unit
+                + " (" + fee + " sat" + (rate.isEmpty() ? "" : ", " + rate) + ")");
     }
 
     private void setupSender() {
