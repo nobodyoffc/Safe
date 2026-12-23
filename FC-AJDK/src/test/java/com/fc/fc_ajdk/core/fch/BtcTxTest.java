@@ -242,8 +242,11 @@ class BtcTxTest {
         assertEquals(TxHandler.ChainProblem.BAD_CHANGE_ADDRESS, TxHandler.checkChainRequest(r));
 
         r = request();
-        r.getOutputs().get(0).setValue(546L);
+        r.getOutputs().get(0).setValue(545L);
         assertEquals(TxHandler.ChainProblem.DUST_OUTPUT, TxHandler.checkChainRequest(r));
+        r = request();
+        r.getOutputs().get(0).setValue(546L); // Bitcoin Core relays 546 to P2PKH: dust is below it
+        assertNull(TxHandler.checkChainRequest(r));
     }
 
     // ---- Classic 1… inputs ----

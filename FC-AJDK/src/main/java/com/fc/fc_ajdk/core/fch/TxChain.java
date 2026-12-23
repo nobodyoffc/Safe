@@ -55,9 +55,14 @@ public enum TxChain {
         return null;
     }
 
-    /** Outputs at or below this many satoshi are not made: change below it goes to the fee. */
-    public long dust() {
-        if (this == DOGE) return 1_000_000; // 0.01 DOGE: Dogecoin Core's dust limit
+    /**
+     * Smallest output Safe makes, in satoshi: a payment or change below it is dust, and change
+     * below it goes to the fee. BCH and BTC nodes relay a P2PKH output of exactly 546 (dust is
+     * below 546), so 546 itself is a valid output.
+     */
+    public long minOutput() {
+        // Over 0.01 DOGE, as before: Dogecoin Core's limit at exactly 0.01 DOGE is not yet checked.
+        if (this == DOGE) return 1_000_001;
         return this == FCH ? Constants.DustInSatoshi : 546;
     }
 

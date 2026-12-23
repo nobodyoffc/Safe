@@ -111,8 +111,11 @@ class BchTxTest {
         assertEquals(TxHandler.ChainProblem.BAD_OUTPUT_ADDRESS, TxHandler.checkChainRequest(r));
 
         r = request();
-        r.getOutputs().get(0).setValue(546L);
+        r.getOutputs().get(0).setValue(545L);
         assertEquals(TxHandler.ChainProblem.DUST_OUTPUT, TxHandler.checkChainRequest(r));
+        r = request();
+        r.getOutputs().get(0).setValue(546L); // BCH nodes relay 546: dust is below it
+        assertNull(TxHandler.checkChainRequest(r));
 
         r = request();
         r.setChangeTo("bitcoincash:ppm2qsznhks23z7629mms6s4cwef74vcwvn0h829pq");
@@ -177,6 +180,21 @@ class BchTxTest {
         }
         assertEquals(MYCOINS_FROM, from());
         assertEquals(MYCOINS_SIGNED_HEX, signedHex);
+    }
+
+    @Test
+    void keepsChangeOfExactly546() {
+        // 150,000 in, two inputs and two outputs: 10 + 2 * 141 + 2 * 34 = 360 bytes at 1 sat/byte.
+        RawTxInfo r = request();
+        r.getOutputs().get(0).setValue(150000L - 360 - 546);
+        assertEquals(360L, TxHandler.calcFee(r).fee());
+        List<ChainTxDecoder.Output> outs = ChainTxDecoder.outputs(new TxHandler().createTxHex(r), TxChain.BCH);
+        assertEquals(2, outs.size());
+        assertEquals(546, outs.get(1).value);
+        // One satoshi less change is dust: no change output, the rest goes to the fee.
+        r.getOutputs().get(0).setValue(150000L - 360 - 545);
+        assertEquals(10L + 2 * 141 + 34, TxHandler.calcFee(r).fee());
+        assertEquals(1, ChainTxDecoder.outputs(new TxHandler().createTxHex(r), TxChain.BCH).size());
     }
 
     @Test

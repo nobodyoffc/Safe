@@ -256,7 +256,9 @@ public class TxHandler {
         }
 
         long change = totalMoney - totalOutput - feeResult.fee();
-        if (change > chain.dust()) {
+        // Follow calcFee's decision: a change that cannot pay for its own output goes to the fee,
+        // or the transaction would pay less than its fee rate.
+        if (feeResult.change()) {
             // Change output is ALWAYS regular P2PKH (not time-locked), sent back to sender immediately
             // This ensures the sender can spend the change immediately, even in CLTV transactions
             if (chain != TxChain.FCH) {
@@ -340,7 +342,7 @@ public class TxHandler {
                     return ChainProblem.SCRIPT_OUTPUT;
                 }
                 if (chain.outputScript(out.getOwner()) == null) return ChainProblem.BAD_OUTPUT_ADDRESS;
-                if (out.getValue() == null || out.getValue() <= chain.dust()) return ChainProblem.DUST_OUTPUT;
+                if (out.getValue() == null || out.getValue() < chain.minOutput()) return ChainProblem.DUST_OUTPUT;
                 totalOut += out.getValue();
             }
         }
@@ -393,11 +395,11 @@ public class TxHandler {
         double feeRate = (rawTxInfo.getFeeRate() != null && rawTxInfo.getFeeRate() > 0)
             ? rawTxInfo.getFeeRate() : DEFAULT_FEE_RATE;
         TxChain chain = TxChain.of(rawTxInfo.getChain());
-        if (chain == null) return new FeeResult(null, null, null);
+        if (chain == null) return new FeeResult(null, null, null, false);
         // Rounded on other chains: truncating turns e.g. 0.00007 coin/KB into 6 sat/byte, not 7.
         long feeRateLong = chain == TxChain.FCH ? (long) (feeRate / 1000 * COIN_TO_SATOSHI)
                 : Math.round(feeRate / 1000 * COIN_TO_SATOSHI);
-        long dust = chain.dust();
+        long minOutput = chain.minOutput();
 
         // Process outputs to determine P2SH outputs and build opReturn
         byte[] finalOpReturnBytes = (rawTxInfo.getOpReturn() != null && !rawTxInfo.getOpReturn().isEmpty())
@@ -473,13 +475,13 @@ public class TxHandler {
 
                         totalInputSize += multisigInputSize(n, m, redeemScriptLen);
                     }else
-                        return new FeeResult(null,null,null);
+                        return new FeeResult(null,null,null,false);
                 } else {
                     // P2SH input - parse redeemScript to determine type
                     String redeemScriptHex = input.getRedeemScript();
                     P2SH p2SH = new P2SH(redeemScriptHex);
                     if(p2SH.getId()==null)
-                        return new FeeResult(null,null,null);
+                        return new FeeResult(null,null,null,false);
 
                     // Use improved P2SH input size calculation
                     totalInputSize += calculateP2SHInputSize(p2SH);
@@ -518,7 +520,7 @@ public class TxHandler {
         boolean willHaveChange = false;
         long finalFee;
 
-        if (potentialChange > dust) {
+        if (potentialChange >= minOutput) {
             // Change output will be created, so we need to account for its size
             long changeOutputFeeSize = feeRateLong * changeOutputSize;
 
@@ -529,7 +531,7 @@ public class TxHandler {
             // Check if there's still enough for change after accounting for its own fee
             long actualChange = totalInputValue - totalOutputValue - feeWithChange;
 
-            if (actualChange > dust) {
+            if (actualChange >= minOutput) {
                 // Yes, change output will be created
                 willHaveChange = true;
                 finalFee = feeWithChange;
@@ -551,7 +553,7 @@ public class TxHandler {
             ", willHaveChange=" + willHaveChange +
             ", finalFee=" + finalFee);
 
-        return new FeeResult(finalFee, finalOpReturnBytes, p2SHOutputs);
+        return new FeeResult(finalFee, finalOpReturnBytes, p2SHOutputs, willHaveChange);
     }
 
     /**
@@ -612,7 +614,8 @@ public class TxHandler {
         return 32 + 4 + scriptVarInt + scriptLength + 4;
     }
 
-    public record FeeResult(Long fee, byte[] finalOpReturnBytes, List<P2SH> p2SHOutputs) {
+    /** {@code change}: whether the transaction gets a change output; {@code fee} includes its size. */
+    public record FeeResult(Long fee, byte[] finalOpReturnBytes, List<P2SH> p2SHOutputs, boolean change) {
     }
 
     private long addInputToTx(List<Cash> valueTxIdIndexCashList, Transaction transaction) {
