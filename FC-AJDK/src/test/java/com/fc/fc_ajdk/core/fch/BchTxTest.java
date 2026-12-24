@@ -83,6 +83,13 @@ class BchTxTest {
     }
 
     @Test
+    void fchAndBchShareTheRelayMinimum() {
+        // A 546-satoshi FCH output was relayed and mined (block 3,580,473, tx 1d3b5434…af59).
+        assertEquals(546, TxChain.FCH.minOutput());
+        assertEquals(546, TxChain.BCH.minOutput());
+    }
+
+    @Test
     void parsesChainFromJson() {
         RawTxInfo r = RawTxInfo.fromJson("{\"ver\":\"2\",\"chain\":\"BCH\",\"sender\":\"" + from() + "\"}", RawTxInfo.class);
         assertEquals("BCH", r.getChain());

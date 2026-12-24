@@ -1,6 +1,5 @@
 package com.fc.fc_ajdk.core.fch;
 
-import com.fc.fc_ajdk.constants.Constants;
 import com.fc.fc_ajdk.core.crypto.BtcAddress;
 import com.fc.fc_ajdk.core.crypto.CashAddr;
 import com.fc.fc_ajdk.core.crypto.DogeAddress;
@@ -57,13 +56,14 @@ public enum TxChain {
 
     /**
      * Smallest output Safe makes, in satoshi: a payment or change below it is dust, and change
-     * below it goes to the fee. BCH and BTC nodes relay a P2PKH output of exactly 546 (dust is
-     * below 546), so 546 itself is a valid output.
+     * below it goes to the fee. FCH, BCH and BTC nodes relay a P2PKH output of exactly 546 (dust is
+     * below 546), so 546 itself is a valid output. On FCH a 546-satoshi output was relayed and
+     * mined in block 3,580,473 (tx 1d3b5434…af59).
      */
     public long minOutput() {
         // Over 0.01 DOGE, as before: Dogecoin Core's limit at exactly 0.01 DOGE is not yet checked.
         if (this == DOGE) return 1_000_001;
-        return this == FCH ? Constants.DustInSatoshi : 546;
+        return 546;
     }
 
     /** Lowest fee rate nodes relay, in coin per KB. */
